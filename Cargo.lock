@@ -3383,6 +3383,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kern_object"
+version = "0.1.0"
+dependencies = [
+ "kern_types",
+]
+
+[[package]]
 name = "kern_types"
 version = "0.1.0"
 

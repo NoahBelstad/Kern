@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/kern_types",
+    "crates/kern_object",
     "crates/kern_window",
     "apps/kern_editor",
 ]

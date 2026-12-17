@@ -1,0 +1,7 @@
+[package]
+name = "kern_object"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kern_types = { path = "../kern_types" }
