@@ -1,0 +1,8 @@
+[package]
+name = "kern_editor"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kern_types = { path = "../../crates/kern_types" }
+kern_window = { path = "../../crates/kern_window" }

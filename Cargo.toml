@@ -1,6 +1,10 @@
-[package]
-name = "kern"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+resolver = "3"
+members = [
+    "crates/kern_types",
+    "crates/kern_window",
+    "apps/kern_editor",
+]
 
-[dependencies]
+[workspace.dependencies]
+bevy = "0.20"

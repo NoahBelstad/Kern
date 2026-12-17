@@ -1,0 +1,8 @@
+[package]
+name = "kern_window"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+kern_types = { path = "../kern_types" }
