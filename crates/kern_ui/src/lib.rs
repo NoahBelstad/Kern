@@ -2,7 +2,7 @@ pub mod scene_explorer;
 
 use bevy::prelude::*;
 use kern_object::SceneAsset;
-use scene_explorer::{SceneExplorerState, spawn_scene_explorer};
+use scene_explorer::{ExplorerIcons, SceneExplorerState, spawn_scene_explorer};
 
 #[derive(Resource, Debug, Clone, Default)]
 pub struct ActiveScene(pub SceneAsset);
@@ -19,8 +19,11 @@ impl Plugin for KernUiPlugin {
 
 fn setup_scene_explorer(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     active_scene: Res<ActiveScene>,
     state: Res<SceneExplorerState>,
 ) {
-    spawn_scene_explorer(&mut commands, &active_scene.0, &state);
+    let icons = ExplorerIcons::load(&asset_server);
+    spawn_scene_explorer(&mut commands, &active_scene.0, &state, &icons);
+    commands.insert_resource(icons);
 }
