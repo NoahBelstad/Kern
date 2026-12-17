@@ -1,15 +1,50 @@
 use bevy::prelude::*;
 use kern_object::{KernObject, ObjectKind, SceneAsset};
 use kern_types::ObjectId;
+use std::collections::HashSet;
 
 #[derive(Resource, Debug, Clone)]
 pub struct SceneExplorerState {
     pub full_screen: bool,
+    pub expanded: HashSet<ObjectId>,
+    pub selected: Option<ObjectId>,
 }
 
 impl Default for SceneExplorerState {
     fn default() -> Self {
-        Self { full_screen: true }
+        Self {
+            full_screen: true,
+            expanded: HashSet::new(),
+            selected: None,
+        }
+    }
+}
+
+#[derive(Resource, Debug, Clone)]
+pub struct ExplorerIcons {
+    pub folder: Handle<Image>,
+    pub part: Handle<Image>,
+    pub script: Handle<Image>,
+    pub scene: Handle<Image>,
+}
+
+impl ExplorerIcons {
+    pub fn load(asset_server: &AssetServer) -> Self {
+        Self {
+            folder: asset_server.load("icons/folder.png"),
+            part: asset_server.load("icons/part.png"),
+            script: asset_server.load("icons/script.png"),
+            scene: asset_server.load("icons/scene.png"),
+        }
+    }
+
+    pub fn handle_for(&self, kind: &ObjectKind) -> Handle<Image> {
+        match kind {
+            ObjectKind::Folder => self.folder.clone(),
+            ObjectKind::Part { .. } => self.part.clone(),
+            ObjectKind::Script(_) => self.script.clone(),
+            ObjectKind::SceneInstance(_) => self.scene.clone(),
+        }
     }
 }
 
@@ -21,30 +56,19 @@ pub fn panel_node(full_screen: bool) -> Node {
         Node {
             width: Val::Percent(100.0),
             height: Val::Percent(100.0),
-            padding: UiRect::all(Val::Px(16.0)),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
+            overflow: Overflow::clip(),
             ..default()
         }
     } else {
-        // Later: swap to a docked side panel width (e.g. 280px)
         Node {
             width: Val::Px(280.0),
             height: Val::Percent(100.0),
-            padding: UiRect::all(Val::Px(12.0)),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
+            border: UiRect::right(Val::Px(1.0)),
+            overflow: Overflow::clip(),
             ..default()
         }
-    }
-}
-
-fn kind_label(kind: &ObjectKind) -> &'static str {
-    match kind {
-        ObjectKind::Folder => "Folder",
-        ObjectKind::Part { .. } => "Part",
-        ObjectKind::Script(_) => "Script",
-        ObjectKind::SceneInstance(_) => "SceneInstance",
     }
 }
 
@@ -52,45 +76,70 @@ pub fn spawn_scene_explorer(
     commands: &mut Commands,
     scene: &SceneAsset,
     state: &SceneExplorerState,
+    icons: &ExplorerIcons,
 ) {
+    let panel_bg = Color::srgb(0.145, 0.149, 0.161);
+    let header_bg = Color::srgb(0.176, 0.180, 0.196);
+    let border_col = Color::srgb(0.102, 0.106, 0.118);
+
     let root_entity = commands
         .spawn((
             SceneExplorerRoot,
             panel_node(state.full_screen),
-            BackgroundColor(Color::srgb(0.11, 0.12, 0.15)),
+            BackgroundColor(panel_bg),
+            BorderColor::all(border_col),
         ))
         .id();
 
     commands.entity(root_entity).with_children(|parent| {
-        parent.spawn((
-            Text::new(format!("Scene Explorer — Root Scene: {}", scene.name)),
-            TextFont {
-                font_size: FontSize::Rem(1.2),
-                ..default()
-            },
-            TextColor(Color::WHITE),
-        ));
-
-        if scene.root_objects.is_empty() {
-            parent.spawn((
-                Text::new("  (No objects in root scene yet)"),
-                TextFont {
-                    font_size: FontSize::Rem(0.95),
+        // Centered "Explorer" header bar (no filter bar)
+        parent
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(28.0),
+                    padding: UiRect::horizontal(Val::Px(10.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::bottom(Val::Px(1.0)),
                     ..default()
                 },
-                TextColor(Color::srgb(0.65, 0.68, 0.74)),
-            ));
-        } else {
-            for &id in &scene.root_objects {
-                spawn_object_branch(parent, scene, id, 0);
-            }
-        }
+                BackgroundColor(header_bg),
+                BorderColor::all(border_col),
+            ))
+            .with_children(|header| {
+                header.spawn((
+                    Text::new("Explorer"),
+                    TextFont {
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.82, 0.83, 0.85)),
+                ));
+            });
+
+        // Tree body
+        parent
+            .spawn((Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                padding: UiRect::top(Val::Px(4.0)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },))
+            .with_children(|tree| {
+                for &id in &scene.root_objects {
+                    spawn_object_row(tree, scene, state, icons, id, 0);
+                }
+            });
     });
 }
 
-fn spawn_object_branch(
+fn spawn_object_row(
     parent: &mut ChildSpawnerCommands,
     scene: &SceneAsset,
+    state: &SceneExplorerState,
+    icons: &ExplorerIcons,
     object_id: ObjectId,
     depth: usize,
 ) {
@@ -98,36 +147,89 @@ fn spawn_object_branch(
         return;
     };
 
-    let indent = "  ".repeat(depth + 1);
-    let root_tag = if obj.is_root_script() {
-        " [Root Script]"
+    let has_children = !obj.children.is_empty();
+    let is_expanded = state.expanded.contains(&obj.id);
+    let is_selected = state.selected == Some(obj.id);
+
+    let row_bg = if is_selected {
+        Color::srgb(0.22, 0.23, 0.26)
     } else {
-        ""
+        Color::NONE
     };
 
-    parent.spawn((
-        Text::new(format!(
-            "{indent}{} ({}){root_tag}",
-            obj.name,
-            kind_label(&obj.kind)
-        )),
-        TextFont {
-            font_size: FontSize::Rem(0.95),
-            ..default()
-        },
-        TextColor(object_text_color(obj)),
-    ));
+    parent
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Px(24.0),
+                padding: UiRect {
+                    left: Val::Px(6.0 + (depth as f32) * 16.0),
+                    right: Val::Px(8.0),
+                    top: Val::Px(2.0),
+                    bottom: Val::Px(2.0),
+                },
+                column_gap: Val::Px(6.0),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(row_bg),
+        ))
+        .with_children(|row| {
+            let arrow = if !has_children {
+                ""
+            } else if is_expanded {
+                "v"
+            } else {
+                ">"
+            };
 
-    for &child_id in &obj.children {
-        spawn_object_branch(parent, scene, child_id, depth + 1);
+            row.spawn((Node {
+                width: Val::Px(12.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },))
+                .with_children(|arrow_box| {
+                    arrow_box.spawn((
+                        Text::new(arrow),
+                        TextFont {
+                            font_size: FontSize::Px(10.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.75, 0.76, 0.78)),
+                    ));
+                });
+
+            row.spawn((
+                Node {
+                    width: Val::Px(16.0),
+                    height: Val::Px(16.0),
+                    ..default()
+                },
+                ImageNode::new(icons.handle_for(&obj.kind)),
+            ));
+
+            row.spawn((
+                Text::new(format_object_label(obj)),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.84, 0.85, 0.87)),
+            ));
+        });
+
+    if has_children && is_expanded {
+        for &child_id in &obj.children {
+            spawn_object_row(parent, scene, state, icons, child_id, depth + 1);
+        }
     }
 }
 
-fn object_text_color(obj: &KernObject) -> Color {
-    match obj.kind {
-        ObjectKind::Script(_) => Color::srgb(0.55, 0.85, 1.0),
-        ObjectKind::SceneInstance(_) => Color::srgb(0.75, 0.95, 0.65),
-        ObjectKind::Folder => Color::srgb(0.95, 0.82, 0.45),
-        ObjectKind::Part { .. } => Color::srgb(0.9, 0.92, 0.96),
+fn format_object_label(obj: &KernObject) -> String {
+    if obj.is_root_script() {
+        format!("{} [Root Script]", obj.name)
+    } else {
+        obj.name.clone()
     }
 }

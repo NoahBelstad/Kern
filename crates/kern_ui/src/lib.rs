@@ -22,6 +22,5 @@ fn setup_scene_explorer(
     active_scene: Res<ActiveScene>,
     state: Res<SceneExplorerState>,
 ) {
-    commands.spawn(Camera2d);
     spawn_scene_explorer(&mut commands, &active_scene.0, &state);
 }

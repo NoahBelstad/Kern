@@ -3378,7 +3378,10 @@ dependencies = [
 name = "kern_editor"
 version = "0.1.0"
 dependencies = [
+ "bevy",
+ "kern_object",
  "kern_types",
+ "kern_ui",
  "kern_window",
 ]
 

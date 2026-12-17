@@ -9,11 +9,15 @@ pub struct ManagedWindowState {
 
 pub struct WindowManager {
     config: WindowConfig,
+    on_app_ready: Option<Box<dyn FnOnce(&mut App)>>,
 }
 
 impl WindowManager {
     pub fn new(config: WindowConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            on_app_ready: None,
+        }
     }
 
     pub fn with_title(mut self, title: impl Into<String>) -> Self {
@@ -27,6 +31,14 @@ impl WindowManager {
         self
     }
 
+    pub fn with_app<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(&mut App) + 'static,
+    {
+        self.on_app_ready = Some(Box::new(f));
+        self
+    }
+
     pub fn run(self) {
         let primary_window = Window {
             title: self.config.title.clone(),
@@ -35,16 +47,21 @@ impl WindowManager {
             ..default()
         };
 
-        App::new()
-            .insert_resource(ManagedWindowState {
-                config: self.config,
-            })
-            .add_plugins(DefaultPlugins.set(WindowPlugin {
-                primary_window: Some(primary_window),
-                ..default()
-            }))
-            .add_systems(Startup, setup_viewport_camera)
-            .run();
+        let mut app = App::new();
+        app.insert_resource(ManagedWindowState {
+            config: self.config,
+        })
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(primary_window),
+            ..default()
+        }))
+        .add_systems(Startup, setup_viewport_camera);
+
+        if let Some(setup) = self.on_app_ready {
+            setup(&mut app);
+        }
+
+        app.run();
     }
 }
 
