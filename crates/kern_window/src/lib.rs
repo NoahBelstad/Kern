@@ -51,10 +51,17 @@ impl WindowManager {
         app.insert_resource(ManagedWindowState {
             config: self.config,
         })
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(primary_window),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(primary_window),
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    file_path: "../../assets".into(),
+                    ..default()
+                }),
+        )
         .add_systems(Startup, setup_viewport_camera);
 
         if let Some(setup) = self.on_app_ready {
