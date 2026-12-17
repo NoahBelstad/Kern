@@ -3394,6 +3394,15 @@ name = "kern_types"
 version = "0.1.0"
 
 [[package]]
+name = "kern_ui"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "kern_object",
+ "kern_types",
+]
+
+[[package]]
 name = "kern_window"
 version = "0.1.0"
 dependencies = [
