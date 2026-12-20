@@ -1,29 +1,27 @@
 pub mod scene_explorer;
 
-use bevy::prelude::*;
 use kern_object::SceneAsset;
-use scene_explorer::{ExplorerIcons, SceneExplorerState, spawn_scene_explorer};
+use kern_window::GpuContext;
+use scene_explorer::{ExplorerIcons, SceneExplorerState};
 
-#[derive(Resource, Debug, Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ActiveScene(pub SceneAsset);
 
-pub struct KernUiPlugin;
-
-impl Plugin for KernUiPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<SceneExplorerState>()
-            .init_resource::<ActiveScene>()
-            .add_systems(Startup, setup_scene_explorer);
-    }
+#[derive(Debug, Default)]
+pub struct KernUiState {
+    pub active_scene: ActiveScene,
+    pub explorer_state: SceneExplorerState,
+    pub icons: ExplorerIcons,
 }
 
-fn setup_scene_explorer(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    active_scene: Res<ActiveScene>,
-    state: Res<SceneExplorerState>,
-) {
-    let icons = ExplorerIcons::load(&asset_server);
-    spawn_scene_explorer(&mut commands, &active_scene.0, &state, &icons);
-    commands.insert_resource(icons);
+impl KernUiState {
+    pub fn new(active_scene: ActiveScene) -> Self {
+        Self {
+            active_scene,
+            explorer_state: SceneExplorerState::default(),
+            icons: ExplorerIcons::load("../../assets"),
+        }
+    }
+
+    pub fn setup(&mut self, _gpu: &GpuContext<'_>) {}
 }

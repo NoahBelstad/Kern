@@ -1,6 +1,6 @@
 use kern_object::{ObjectKind, SceneAsset};
 use kern_types::{Vec3Data, WindowConfig};
-use kern_ui::{ActiveScene, KernUiPlugin};
+use kern_ui::{ActiveScene, KernUiState};
 use kern_window::WindowManager;
 
 fn main() {
@@ -18,12 +18,13 @@ fn main() {
         },
     );
 
+    let mut ui_state = KernUiState::new(ActiveScene(root_scene));
+
     WindowManager::new(WindowConfig::default())
         .with_title("Kern Studio")
         .with_size(1280, 720)
-        .with_app(move |app| {
-            app.insert_resource(ActiveScene(root_scene))
-                .add_plugins(KernUiPlugin);
+        .with_app(move |gpu| {
+            ui_state.setup(gpu);
         })
         .run();
 }

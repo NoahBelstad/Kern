@@ -4,6 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = { workspace = true }
 kern_object = { path = "../kern_object" }
 kern_types = { path = "../kern_types" }
+kern_window = { path = "../kern_window" }

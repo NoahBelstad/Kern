@@ -1,9 +1,9 @@
-use bevy::prelude::*;
 use kern_object::{KernObject, ObjectKind, SceneAsset};
 use kern_types::ObjectId;
 use std::collections::HashSet;
+use std::path::PathBuf;
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct SceneExplorerState {
     pub full_screen: bool,
     pub expanded: HashSet<ObjectId>,
@@ -20,128 +20,159 @@ impl Default for SceneExplorerState {
     }
 }
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ExplorerIcons {
-    pub folder: Handle<Image>,
-    pub part: Handle<Image>,
-    pub script: Handle<Image>,
-    pub scene: Handle<Image>,
+    pub folder: PathBuf,
+    pub part: PathBuf,
+    pub script: PathBuf,
+    pub scene: PathBuf,
 }
 
 impl ExplorerIcons {
-    pub fn load(asset_server: &AssetServer) -> Self {
+    pub fn load(asset_root: impl Into<PathBuf>) -> Self {
+        let root = asset_root.into();
         Self {
-            folder: asset_server.load("icons/folder.png"),
-            part: asset_server.load("icons/part.png"),
-            script: asset_server.load("icons/script.png"),
-            scene: asset_server.load("icons/scene.png"),
+            folder: root.join("icons/folder.png"),
+            part: root.join("icons/part.png"),
+            script: root.join("icons/script.png"),
+            scene: root.join("icons/scene.png"),
         }
     }
 
-    pub fn handle_for(&self, kind: &ObjectKind) -> Handle<Image> {
+    pub fn path_for(&self, kind: &ObjectKind) -> &PathBuf {
         match kind {
-            ObjectKind::Folder => self.folder.clone(),
-            ObjectKind::Part { .. } => self.part.clone(),
-            ObjectKind::Script(_) => self.script.clone(),
-            ObjectKind::SceneInstance(_) => self.scene.clone(),
+            ObjectKind::Folder => &self.folder,
+            ObjectKind::Part { .. } => &self.part,
+            ObjectKind::Script(_) => &self.script,
+            ObjectKind::SceneInstance(_) => &self.scene,
         }
     }
 }
 
-#[derive(Component)]
-pub struct SceneExplorerRoot;
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExplorerRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
 
-pub fn panel_node(full_screen: bool) -> Node {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RgbaColor {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl RgbaColor {
+    pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
+        Self { r, g, b, a: 1.0 }
+    }
+
+    pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+
+    pub const TRANSPARENT: Self = Self::rgba(0.0, 0.0, 0.0, 0.0);
+}
+
+#[derive(Debug, Clone)]
+pub struct ExplorerRow {
+    pub id: ObjectId,
+    pub depth: usize,
+    pub arrow: &'static str,
+    pub icon_path: PathBuf,
+    pub label: String,
+    pub selected: bool,
+    pub row_bg: RgbaColor,
+    pub rect: ExplorerRect,
+}
+
+#[derive(Debug, Clone)]
+pub struct SceneExplorerLayout {
+    pub panel_rect: ExplorerRect,
+    pub header_rect: ExplorerRect,
+    pub panel_bg: RgbaColor,
+    pub header_bg: RgbaColor,
+    pub border_color: RgbaColor,
+    pub rows: Vec<ExplorerRow>,
+}
+
+pub fn panel_width(viewport_width: f32, full_screen: bool) -> f32 {
     if full_screen {
-        Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            overflow: Overflow::clip(),
-            ..default()
-        }
+        viewport_width
     } else {
-        Node {
-            width: Val::Px(280.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            border: UiRect::right(Val::Px(1.0)),
-            overflow: Overflow::clip(),
-            ..default()
-        }
+        viewport_width.min(280.0)
     }
 }
 
-pub fn spawn_scene_explorer(
-    commands: &mut Commands,
+pub fn build_scene_explorer_layout(
     scene: &SceneAsset,
     state: &SceneExplorerState,
     icons: &ExplorerIcons,
-) {
-    let panel_bg = Color::srgb(0.145, 0.149, 0.161);
-    let header_bg = Color::srgb(0.176, 0.180, 0.196);
-    let border_col = Color::srgb(0.102, 0.106, 0.118);
+    viewport_width: f32,
+    viewport_height: f32,
+) -> SceneExplorerLayout {
+    let panel_bg = RgbaColor::rgb(0.145, 0.149, 0.161);
+    let header_bg = RgbaColor::rgb(0.176, 0.180, 0.196);
+    let border_color = RgbaColor::rgb(0.102, 0.106, 0.118);
 
-    let root_entity = commands
-        .spawn((
-            SceneExplorerRoot,
-            panel_node(state.full_screen),
-            BackgroundColor(panel_bg),
-            BorderColor::all(border_col),
-        ))
-        .id();
+    let width = panel_width(viewport_width, state.full_screen);
+    let panel_rect = ExplorerRect {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height: viewport_height,
+    };
 
-    commands.entity(root_entity).with_children(|parent| {
-        // Centered "Explorer" header bar (no filter bar)
-        parent
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(28.0),
-                    padding: UiRect::horizontal(Val::Px(10.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border: UiRect::bottom(Val::Px(1.0)),
-                    ..default()
-                },
-                BackgroundColor(header_bg),
-                BorderColor::all(border_col),
-            ))
-            .with_children(|header| {
-                header.spawn((
-                    Text::new("Explorer"),
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.82, 0.83, 0.85)),
-                ));
-            });
+    let header_height = 28.0;
+    let header_rect = ExplorerRect {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height: header_height,
+    };
 
-        // Tree body
-        parent
-            .spawn((Node {
-                width: Val::Percent(100.0),
-                flex_grow: 1.0,
-                padding: UiRect::top(Val::Px(4.0)),
-                flex_direction: FlexDirection::Column,
-                ..default()
-            },))
-            .with_children(|tree| {
-                for &id in &scene.root_objects {
-                    spawn_object_row(tree, scene, state, icons, id, 0);
-                }
-            });
-    });
+    let mut rows = Vec::new();
+    let mut next_y = header_height + 4.0;
+    let row_height = 24.0;
+
+    for &id in &scene.root_objects {
+        collect_object_rows(
+            scene,
+            state,
+            icons,
+            id,
+            0,
+            width,
+            row_height,
+            &mut next_y,
+            &mut rows,
+        );
+    }
+
+    SceneExplorerLayout {
+        panel_rect,
+        header_rect,
+        panel_bg,
+        header_bg,
+        border_color,
+        rows,
+    }
 }
 
-fn spawn_object_row(
-    parent: &mut ChildSpawnerCommands,
+#[allow(clippy::too_many_arguments)]
+fn collect_object_rows(
     scene: &SceneAsset,
     state: &SceneExplorerState,
     icons: &ExplorerIcons,
     object_id: ObjectId,
     depth: usize,
+    panel_width: f32,
+    row_height: f32,
+    next_y: &mut f32,
+    out: &mut Vec<ExplorerRow>,
 ) {
     let Some(obj) = scene.get(object_id) else {
         return;
@@ -152,81 +183,57 @@ fn spawn_object_row(
     let is_selected = state.selected == Some(obj.id);
 
     let row_bg = if is_selected {
-        Color::srgb(0.22, 0.23, 0.26)
+        RgbaColor::rgb(0.22, 0.23, 0.26)
     } else {
-        Color::NONE
+        RgbaColor::TRANSPARENT
     };
 
-    parent
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Px(24.0),
-                padding: UiRect {
-                    left: Val::Px(6.0 + (depth as f32) * 16.0),
-                    right: Val::Px(8.0),
-                    top: Val::Px(2.0),
-                    bottom: Val::Px(2.0),
-                },
-                column_gap: Val::Px(6.0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            BackgroundColor(row_bg),
-        ))
-        .with_children(|row| {
-            let arrow = if !has_children {
-                ""
-            } else if is_expanded {
-                "v"
-            } else {
-                ">"
-            };
+    let arrow = if !has_children {
+        ""
+    } else if is_expanded {
+        "v"
+    } else {
+        ">"
+    };
 
-            row.spawn((Node {
-                width: Val::Px(12.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },))
-                .with_children(|arrow_box| {
-                    arrow_box.spawn((
-                        Text::new(arrow),
-                        TextFont {
-                            font_size: FontSize::Px(10.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.75, 0.76, 0.78)),
-                    ));
-                });
+    let rect = ExplorerRect {
+        x: 6.0 + (depth as f32) * 16.0,
+        y: *next_y,
+        width: (panel_width - (14.0 + (depth as f32) * 16.0)).max(0.0),
+        height: row_height,
+    };
 
-            row.spawn((
-                Node {
-                    width: Val::Px(16.0),
-                    height: Val::Px(16.0),
-                    ..default()
-                },
-                ImageNode::new(icons.handle_for(&obj.kind)),
-            ));
+    out.push(ExplorerRow {
+        id: obj.id,
+        depth,
+        arrow,
+        icon_path: icons.path_for(&obj.kind).clone(),
+        label: format_object_label(obj),
+        selected: is_selected,
+        row_bg,
+        rect,
+    });
 
-            row.spawn((
-                Text::new(format_object_label(obj)),
-                TextFont {
-                    font_size: FontSize::Px(13.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.84, 0.85, 0.87)),
-            ));
-        });
+    *next_y += row_height;
 
     if has_children && is_expanded {
         for &child_id in &obj.children {
-            spawn_object_row(parent, scene, state, icons, child_id, depth + 1);
+            collect_object_rows(
+                scene,
+                state,
+                icons,
+                child_id,
+                depth + 1,
+                panel_width,
+                row_height,
+                next_y,
+                out,
+            );
         }
     }
 }
 
-fn format_object_label(obj: &KernObject) -> String {
+pub fn format_object_label(obj: &KernObject) -> String {
     if obj.is_root_script() {
         format!("{} [Root Script]", obj.name)
     } else {

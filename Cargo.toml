@@ -9,4 +9,6 @@ members = [
 ]
 
 [workspace.dependencies]
-bevy = "0.20"
+wgpu = "31.0.1"
+winit = "0.30"
+pollster = "1.0.3"
