@@ -33,18 +33,31 @@ impl Vertex {
 }
 
 const VERTICES: &[Vertex] = &[
+    //Top left
     Vertex {
-        position: [0.0, 0.5, 0.0],
+        position: [-0.5, 0.5, 0.0],
         colour: [1.0, 0.2, 0.3],
     },
+    //Bottom left
     Vertex {
         position: [-0.5, -0.5, 0.0],
         colour: [0.2, 1.0, 0.4],
     },
+    //Bottom right
     Vertex {
         position: [0.5, -0.5, 0.0],
         colour: [0.3, 0.4, 1.0],
     },
+    //Top right
+    Vertex {
+        position: [0.5, 0.5, 0.0],
+        colour: [1.0, 0.9, 0.3],
+    },
+];
+
+const INDICES: &[u16] = &[
+    0, 1, 2, // Triangle 1
+    0, 2, 3, // Triangle 2
 ];
 
 pub struct State {
@@ -60,6 +73,8 @@ pub struct State {
     pipeline: wgpu::RenderPipeline,
     vertex_buffer: wgpu::Buffer,
     num_vertices: u32,
+    index_buffer: wgpu::Buffer,
+    num_indices: u32,
 }
 
 impl State {
@@ -147,6 +162,12 @@ impl State {
             usage: wgpu::BufferUsages::VERTEX,
         });
 
+        let index_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Index Buffer"),
+            contents: bytemuck::cast_slice(&INDICES),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+
         Self {
             window,
             instance,
@@ -158,6 +179,8 @@ impl State {
             pipeline,
             vertex_buffer,
             num_vertices: VERTICES.len() as u32,
+            index_buffer,
+            num_indices: INDICES.len() as u32,
         }
     }
 
@@ -217,7 +240,8 @@ impl State {
 
             pass.set_pipeline(&self.pipeline);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            pass.draw(0..self.num_vertices, 0..1);
+            pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+            pass.draw_indexed(0..self.num_indices, 0, 0..1);
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
