@@ -11,6 +11,7 @@ struct State {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     size: winit::dpi::PhysicalSize<u32>,
+    frame: u32,
 }
 
 impl State {
@@ -75,6 +76,7 @@ impl State {
             queue,
             config,
             size,
+            frame: 0,
         }
     }
 
@@ -92,6 +94,9 @@ impl State {
     }
 
     fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
+        self.frame += 1;
+        let t = (self.frame as f64 * 0.02).sin() * 0.5 + 0.5;
+
         let output = self.surface.get_current_texture()?;
         let view = output
             .texture
@@ -112,8 +117,8 @@ impl State {
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
                             r: 0.05,
-                            g: 0.10,
-                            b: 0.25,
+                            g: t * 0.10,
+                            b: 0.25 + t * 0.4,
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,
