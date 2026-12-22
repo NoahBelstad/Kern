@@ -2,7 +2,28 @@ use std::sync::Arc;
 
 use winit::{dpi::PhysicalSize, event_loop::OwnedDisplayHandle, window::Window};
 
-use wgpu::{hal::dx12::Texture, naga::SwizzleComponent::W, util::DeviceExt};
+use wgpu::util::DeviceExt;
+
+use glam::Mat4;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+struct Uniforms {
+    transform: Mat4,
+}
+
+impl Uniforms {
+
+    fn new() -> Self {
+        Self {
+            transform: Mat4::IDENTITY,
+        }
+    }
+
+    fn update(&mut self, angle: f32) {
+        self.transform = Mat4::from_rotation_z(angle)
+    }
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -76,6 +97,10 @@ pub struct State {
     index_buffer: wgpu::Buffer,
     num_indices: u32,
     texture_bind_group: wgpu::BindGroup,
+    uniforms: Uniforms,
+    uniform_buffer: wgpu::Buffer,
+    uniform_bind_group: wgpu::BindGroup,
+    frame_count: u32,
 }
 
 impl State {
@@ -207,11 +232,46 @@ impl State {
             ],
         });
 
+        let mut uniforms = Uniforms::new();
+        uniforms.update(0.0);
+
+         let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("uniform buffer"),
+            contents: bytemuck::cast_slice(&[uniforms]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+         });
+
+         let uniform_bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("uniform bind group layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer { 
+                    ty: wgpu::BufferBindingType::Uniform, 
+                    has_dynamic_offset: false, 
+                    min_binding_size: None,
+                },
+                count: None,
+            }]
+         });
+
+         let uniform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("uniform bind group"),
+            layout: &uniform_bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+         });
+
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("pipeline layout"),
-            bind_group_layouts: &[Some(&texture_bind_group_layout)],
+            bind_group_layouts: &[
+                Some(&texture_bind_group_layout),
+                Some(&uniform_bind_group_layout),
+            ],
             immediate_size: 0,
         });
 
@@ -272,6 +332,10 @@ impl State {
             index_buffer,
             num_indices: INDICES.len() as u32,
             texture_bind_group,
+            uniforms,
+            uniform_buffer,
+            uniform_bind_group,
+            frame_count: 0,
         }
     }
 
@@ -289,6 +353,10 @@ impl State {
     }
 
     pub fn render(&mut self) {
+        self.frame_count += 1;
+        self.uniforms.update(self.frame_count as f32 * 0.01);
+        self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[self.uniforms]));
+
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -331,6 +399,7 @@ impl State {
 
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.texture_bind_group, &[]);
+            pass.set_bind_group(1, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             pass.draw_indexed(0..self.num_indices, 0, 0..1);
