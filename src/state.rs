@@ -7,6 +7,27 @@ use wgpu::util::DeviceExt;
 use glam::camera::rh::{proj::directx, view};
 use glam::{Mat4, Vec3, camera};
 
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+fn create_depth_view(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Depth texture"),
+        size: wgpu::Extent3d {
+            width: config.width,
+            height: config.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+
 struct Camera {
     eye: Vec3,
     target: Vec3,
@@ -70,33 +91,72 @@ impl Vertex {
     }
 }
 
+#[rustfmt::skip]
 const VERTICES: &[Vertex] = &[
-    //Top left
-    Vertex {
-        position: [-0.5, 0.5, 0.0],
-        tex_coords: [0.0, 0.0],
-    },
-    //Bottom left
-    Vertex {
-        position: [-0.5, -0.5, 0.0],
-        tex_coords: [0.0, 1.0],
-    },
-    //Bottom right
-    Vertex {
-        position: [0.5, -0.5, 0.0],
-        tex_coords: [1.0, 1.0],
-    },
-    //Top right
-    Vertex {
-        position: [0.5, 0.5, 0.0],
-        tex_coords: [1.0, 0.0],
-    },
+    // Front face (Z = +0.5)
+    Vertex { position: [-0.5,  0.5,  0.5], tex_coords: [0.0, 0.0] }, // Top left
+    Vertex { position: [-0.5, -0.5,  0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [ 0.5, -0.5,  0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [ 0.5,  0.5,  0.5], tex_coords: [1.0, 0.0] }, // Top right
+
+    // Back face (Z = -0.5)
+    Vertex { position: [ 0.5,  0.5, -0.5], tex_coords: [0.0, 0.0] }, // Top left (looking from back)
+    Vertex { position: [ 0.5, -0.5, -0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [-0.5, -0.5, -0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [-0.5,  0.5, -0.5], tex_coords: [1.0, 0.0] }, // Top right
+
+    // Top face (Y = +0.5)
+    Vertex { position: [-0.5,  0.5, -0.5], tex_coords: [0.0, 0.0] }, // Top left (looking from above)
+    Vertex { position: [-0.5,  0.5,  0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [ 0.5,  0.5,  0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [ 0.5,  0.5, -0.5], tex_coords: [1.0, 0.0] }, // Top right
+
+    // Bottom face (Y = -0.5)
+    Vertex { position: [-0.5, -0.5,  0.5], tex_coords: [0.0, 0.0] }, // Top left (looking from below)
+    Vertex { position: [-0.5, -0.5, -0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [ 0.5, -0.5, -0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [ 0.5, -0.5,  0.5], tex_coords: [1.0, 0.0] }, // Top right
+
+    // Right face (X = +0.5)
+    Vertex { position: [ 0.5,  0.5,  0.5], tex_coords: [0.0, 0.0] }, // Top left (looking from right)
+    Vertex { position: [ 0.5, -0.5,  0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [ 0.5, -0.5, -0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [ 0.5,  0.5, -0.5], tex_coords: [1.0, 0.0] }, // Top right
+
+    // Left face (X = -0.5)
+    Vertex { position: [-0.5,  0.5, -0.5], tex_coords: [0.0, 0.0] }, // Top left (looking from left)
+    Vertex { position: [-0.5, -0.5, -0.5], tex_coords: [0.0, 1.0] }, // Bottom left
+    Vertex { position: [-0.5, -0.5,  0.5], tex_coords: [1.0, 1.0] }, // Bottom right
+    Vertex { position: [-0.5,  0.5,  0.5], tex_coords: [1.0, 0.0] }, // Top right
 ];
 
+#[rustfmt::skip]
 const INDICES: &[u16] = &[
-    0, 1, 2, // Triangle 1
-    0, 2, 3, // Triangle 2
+    // Front face (0..4)
+    0, 1, 2,
+    0, 2, 3,
+
+    // Back face (4..8)
+    4, 5, 6,
+    4, 6, 7,
+
+    // Top face (8..12)
+    8, 9, 10,
+    8, 10, 11,
+
+    // Bottom face (12..16)
+    12, 13, 14,
+    12, 14, 15,
+
+    // Right face (16..20)
+    16, 17, 18,
+    16, 18, 19,
+
+    // Left face (20..24)
+    20, 21, 22,
+    20, 22, 23,
 ];
+
 
 pub struct State {
     window: Arc<Window>,
@@ -110,7 +170,6 @@ pub struct State {
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
     vertex_buffer: wgpu::Buffer,
-    num_vertices: u32,
     index_buffer: wgpu::Buffer,
     num_indices: u32,
     texture_bind_group: wgpu::BindGroup,
@@ -119,6 +178,7 @@ pub struct State {
     uniform_bind_group: wgpu::BindGroup,
     frame_count: u32,
     camera: Camera,
+    depth_view: wgpu::TextureView,
 }
 
 impl State {
@@ -292,6 +352,8 @@ impl State {
             }],
          });
 
+        let depth_view = create_depth_view(&device, &config);
+
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -328,7 +390,13 @@ impl State {
                 cull_mode: Some(wgpu::Face::Back),
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,
@@ -356,7 +424,6 @@ impl State {
             config,
             pipeline,
             vertex_buffer,
-            num_vertices: VERTICES.len() as u32,
             index_buffer,
             num_indices: INDICES.len() as u32,
             texture_bind_group,
@@ -365,6 +432,7 @@ impl State {
             uniform_bind_group,
             frame_count: 0,
             camera,
+            depth_view,
         }
     }
 
@@ -380,6 +448,7 @@ impl State {
         self.config.height = new_size.height;   
         self.surface.configure(&self.device, &self.config);
         self.camera.aspect = self.config.width as f32 / self.config.height as f32;
+        self.depth_view = create_depth_view(&self.device, &self.config)
     }
 
     pub fn render(&mut self) {
@@ -424,6 +493,14 @@ impl State {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
                 ..Default::default()
             });
 
