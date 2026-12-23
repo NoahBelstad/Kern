@@ -1,8 +1,46 @@
 use std::sync::Arc;
 
+use glam::camera::lh::proj;
 use winit::{dpi::PhysicalSize, event_loop::OwnedDisplayHandle, window::Window};
 
-use wgpu::{hal::dx12::Texture, naga::SwizzleComponent::W, util::DeviceExt};
+use wgpu::util::DeviceExt;
+use glam::camera::rh::{proj::directx, view};
+use glam::{Mat4, Vec3, camera};
+
+struct Camera {
+    eye: Vec3,
+    target: Vec3,
+    up: Vec3,
+    aspect: f32,
+    fovy: f32,
+    znear: f32,
+    zfar: f32,
+}
+
+impl Camera {
+    fn build_view_projection(&self) -> Mat4 {
+        let view = view::look_at_mat4(self.eye, self.target, self.up);
+        let proj = directx::perspective(self.fovy, self.aspect, self.znear, self.zfar);
+        proj * view
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+struct Uniforms {
+    view_proj: Mat4,
+}
+
+impl Uniforms {
+    fn new() -> Self {
+        Self { view_proj: Mat4::IDENTITY }
+    }
+
+    fn update(&mut self,camera: &Camera, angle: f32) {
+        let model = Mat4::from_rotation_y(angle);
+        self.view_proj = camera.build_view_projection() * model;
+    }
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -76,6 +114,11 @@ pub struct State {
     index_buffer: wgpu::Buffer,
     num_indices: u32,
     texture_bind_group: wgpu::BindGroup,
+    uniforms: Uniforms,
+    uniform_buffer: wgpu::Buffer,
+    uniform_bind_group: wgpu::BindGroup,
+    frame_count: u32,
+    camera: Camera,
 }
 
 impl State {
@@ -207,11 +250,56 @@ impl State {
             ],
         });
 
+        let camera = Camera {
+            eye: Vec3::new(0.0, 1.0, 2.0),
+            target: Vec3::ZERO,
+            up: Vec3::Y,
+            aspect: config.width as f32 / config.height as f32,
+            fovy: 45.0_f32.to_radians(),
+            znear: 0.1,
+            zfar: 100.0,
+        };
+
+        let mut uniforms = Uniforms::new();
+        uniforms.update(&camera, 0.0);
+
+         let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("uniform buffer"),
+            contents: bytemuck::cast_slice(&[uniforms]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+         });
+
+         let uniform_bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("uniform bind group layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer { 
+                    ty: wgpu::BufferBindingType::Uniform, 
+                    has_dynamic_offset: false, 
+                    min_binding_size: None,
+                },
+                count: None,
+            }]
+         });
+
+         let uniform_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("uniform bind group"),
+            layout: &uniform_bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+         });
+
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("pipeline layout"),
-            bind_group_layouts: &[Some(&texture_bind_group_layout)],
+            bind_group_layouts: &[
+                Some(&texture_bind_group_layout),
+                Some(&uniform_bind_group_layout),
+            ],
             immediate_size: 0,
         });
 
@@ -272,6 +360,11 @@ impl State {
             index_buffer,
             num_indices: INDICES.len() as u32,
             texture_bind_group,
+            uniforms,
+            uniform_buffer,
+            uniform_bind_group,
+            frame_count: 0,
+            camera,
         }
     }
 
@@ -284,11 +377,16 @@ impl State {
             return;
         }
         self.config.width = new_size.width;
-        self.config.height = new_size.height;
+        self.config.height = new_size.height;   
         self.surface.configure(&self.device, &self.config);
+        self.camera.aspect = self.config.width as f32 / self.config.height as f32;
     }
 
     pub fn render(&mut self) {
+        self.frame_count += 1;
+        self.uniforms.update(&self.camera, self.frame_count as f32 * 0.01);
+        self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[self.uniforms]));
+
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -331,6 +429,7 @@ impl State {
 
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.texture_bind_group, &[]);
+            pass.set_bind_group(1, &self.uniform_bind_group, &[]);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             pass.draw_indexed(0..self.num_indices, 0, 0..1);
