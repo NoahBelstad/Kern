@@ -1,27 +1,44 @@
 use std::sync::Arc;
 
+use glam::camera::lh::proj;
 use winit::{dpi::PhysicalSize, event_loop::OwnedDisplayHandle, window::Window};
 
 use wgpu::util::DeviceExt;
+use glam::camera::rh::{proj::directx, view};
+use glam::{Mat4, Vec3, camera};
 
-use glam::Mat4;
+struct Camera {
+    eye: Vec3,
+    target: Vec3,
+    up: Vec3,
+    aspect: f32,
+    fovy: f32,
+    znear: f32,
+    zfar: f32,
+}
+
+impl Camera {
+    fn build_view_projection(&self) -> Mat4 {
+        let view = view::look_at_mat4(self.eye, self.target, self.up);
+        let proj = directx::perspective(self.fovy, self.aspect, self.znear, self.zfar);
+        proj * view
+    }
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
-    transform: Mat4,
+    view_proj: Mat4,
 }
 
 impl Uniforms {
-
     fn new() -> Self {
-        Self {
-            transform: Mat4::IDENTITY,
-        }
+        Self { view_proj: Mat4::IDENTITY }
     }
 
-    fn update(&mut self, angle: f32) {
-        self.transform = Mat4::from_rotation_z(angle)
+    fn update(&mut self,camera: &Camera, angle: f32) {
+        let model = Mat4::from_rotation_y(angle);
+        self.view_proj = camera.build_view_projection() * model;
     }
 }
 
@@ -101,6 +118,7 @@ pub struct State {
     uniform_buffer: wgpu::Buffer,
     uniform_bind_group: wgpu::BindGroup,
     frame_count: u32,
+    camera: Camera,
 }
 
 impl State {
@@ -232,8 +250,18 @@ impl State {
             ],
         });
 
+        let camera = Camera {
+            eye: Vec3::new(0.0, 1.0, 2.0),
+            target: Vec3::ZERO,
+            up: Vec3::Y,
+            aspect: config.width as f32 / config.height as f32,
+            fovy: 45.0_f32.to_radians(),
+            znear: 0.1,
+            zfar: 100.0,
+        };
+
         let mut uniforms = Uniforms::new();
-        uniforms.update(0.0);
+        uniforms.update(&camera, 0.0);
 
          let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("uniform buffer"),
@@ -336,6 +364,7 @@ impl State {
             uniform_buffer,
             uniform_bind_group,
             frame_count: 0,
+            camera,
         }
     }
 
@@ -348,13 +377,14 @@ impl State {
             return;
         }
         self.config.width = new_size.width;
-        self.config.height = new_size.height;
+        self.config.height = new_size.height;   
         self.surface.configure(&self.device, &self.config);
+        self.camera.aspect = self.config.width as f32 / self.config.height as f32;
     }
 
     pub fn render(&mut self) {
         self.frame_count += 1;
-        self.uniforms.update(self.frame_count as f32 * 0.01);
+        self.uniforms.update(&self.camera, self.frame_count as f32 * 0.01);
         self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[self.uniforms]));
 
         let frame = match self.surface.get_current_texture() {
