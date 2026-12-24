@@ -120,7 +120,27 @@ fn compute_shadow(world_pos: vec3<f32>, world_normal: vec3<f32>, light_pos: vec3
     let compare_depth = clamp(perspective_depth(z_dist, near, far), 0.0, 1.0);
 
     let dir = normalize(vec3<f32>(-to_frag.x, to_frag.y, to_frag.z));
-    return textureSampleCompare(t_shadow, s_shadow, dir, compare_depth);
+
+    let ref_up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(dir.y) > 0.99);
+    let tangent = normalize(cross(ref_up, dir));
+    let bitangent = cross(dir, tangent);
+
+    // Unrolled radial + diagonal taps (no loop) for rounder edge falloff
+    let spread = 0.008;
+    let diag = spread * 0.70710678;
+
+    let s0 = textureSampleCompareLevel(t_shadow, s_shadow, dir, compare_depth);
+    let s1 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir + tangent * spread), compare_depth);
+    let s2 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir - tangent * spread), compare_depth);
+    let s3 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir + bitangent * spread), compare_depth);
+    let s4 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir - bitangent * spread), compare_depth);
+
+    let s5 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir + tangent * diag + bitangent * diag), compare_depth);
+    let s6 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir - tangent * diag + bitangent * diag), compare_depth);
+    let s7 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir + tangent * diag - bitangent * diag), compare_depth);
+    let s8 = textureSampleCompareLevel(t_shadow, s_shadow, normalize(dir - tangent * diag - bitangent * diag), compare_depth);
+
+    return (s0 + s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8) / 9.0;
 }
 
 @fragment
@@ -144,8 +164,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         visibility = compute_shadow(in.world_pos, n, light.position);
     }
 
-    let ambient = albedo * 0.08;
+    // Gentle bounce/ambient lift so shadowed areas keep subtle light wrap instead of pure black
+    let bounce = albedo * light.color * (0.14 + 0.08 * (1.0 - visibility));
     let direct = albedo * light.color * light.intensity * ndotl * attenuation * visibility;
 
-    return vec4<f32>(ambient + direct, 1.0);
+    return vec4<f32>(bounce + direct, 1.0);
 }
