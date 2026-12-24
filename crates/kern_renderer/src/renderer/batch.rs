@@ -1,7 +1,7 @@
 use crate::mesh::Mesh;
 use crate::renderer::uniforms::InstanceRaw;
 use crate::scene::Scene;
-use crate::texture::{TextureCache, TextureSource};
+use crate::texture::{TextureCache};
 use wgpu::util::DeviceExt;
 
 pub(crate) struct GpuMesh {
