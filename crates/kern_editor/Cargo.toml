@@ -14,3 +14,4 @@ wgpu = "22"
 winit = "0.30"
 kern_renderer = { path = "../kern_renderer" }
 kern_window = { path = "../kern_window" }
+kern_ui = { path = "../kern_ui" }

@@ -1311,6 +1311,7 @@ dependencies = [
  "egui-winit",
  "glam",
  "kern_renderer",
+ "kern_ui",
  "kern_window",
  "pollster",
  "wgpu",
@@ -1324,6 +1325,17 @@ dependencies = [
  "bytemuck",
  "glam",
  "image",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "kern_ui"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui-wgpu",
+ "egui-winit",
  "wgpu",
  "winit",
 ]

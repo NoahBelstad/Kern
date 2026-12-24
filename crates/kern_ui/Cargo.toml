@@ -1,0 +1,11 @@
+[package]
+name = "kern_ui"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+egui = "0.29"
+egui-wgpu = "0.29"
+egui-winit = "0.29"
+wgpu = "22"
+winit = "0.30"
