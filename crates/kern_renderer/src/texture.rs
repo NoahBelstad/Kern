@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const DEFAULT_CRATE_BYTES: &[u8] = include_bytes!("../assets/crate.png");
 
@@ -13,7 +14,7 @@ pub enum TextureSource {
 pub(crate) struct TextureCache {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    entries: HashMap<TextureSource, wgpu::BindGroup>,
+    entries: HashMap<TextureSource, Arc<wgpu::BindGroup>>,
 }
 
 impl TextureCache {
@@ -70,9 +71,9 @@ impl TextureCache {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         source: &TextureSource,
-    ) -> wgpu::BindGroup {
+    ) -> Arc<wgpu::BindGroup> {
         if let Some(bg) = self.entries.get(source) {
-            return bg.clone();
+            return Arc::clone(bg);
         }
 
         let rgba = load_rgba_image(source);
@@ -96,14 +97,14 @@ impl TextureCache {
         });
 
         queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
+            wgpu::ImageCopyTexture {
                 texture: &texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             &rgba,
-            wgpu::TexelCopyBufferLayout {
+            wgpu::ImageDataLayout {
                 offset: 0,
                 bytes_per_row: Some(4 * img_w.max(1)),
                 rows_per_image: Some(img_h.max(1)),
@@ -112,7 +113,7 @@ impl TextureCache {
         );
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind_group = Arc::new(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene_texture_bind_group"),
             layout: &self.layout,
             entries: &[
@@ -125,9 +126,9 @@ impl TextureCache {
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
             ],
-        });
+        }));
 
-        self.entries.insert(source.clone(), bind_group.clone());
+        self.entries.insert(source.clone(), Arc::clone(&bind_group));
         bind_group
     }
 }

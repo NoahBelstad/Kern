@@ -1,7 +1,8 @@
 use crate::mesh::Mesh;
 use crate::renderer::uniforms::InstanceRaw;
 use crate::scene::Scene;
-use crate::texture::{TextureCache};
+use crate::texture::TextureCache;
+use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 pub(crate) struct GpuMesh {
@@ -12,7 +13,7 @@ pub(crate) struct GpuMesh {
 
 pub(crate) struct DrawBatch {
     pub(crate) gpu_mesh: GpuMesh,
-    pub(crate) texture_bind_group: wgpu::BindGroup,
+    pub(crate) texture_bind_group: Arc<wgpu::BindGroup>,
     pub(crate) instance_buffer: wgpu::Buffer,
     pub(crate) instance_count: u32,
 }
