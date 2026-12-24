@@ -2,9 +2,11 @@ use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
+use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event_loop::ActiveEventLoop;
-use winit::window::Window;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::window::{Window, WindowId};
 
 pub struct WindowConfig {
     pub title: String,
@@ -143,4 +145,70 @@ impl GraphicsContext {
             }
         }
     }
+}
+
+pub trait WindowHost {
+    fn on_ready(&mut self, gfx: &GraphicsContext);
+    fn on_window_event(&mut self, gfx: &GraphicsContext, event: &WindowEvent);
+    fn on_redraw(&mut self, gfx: &mut GraphicsContext);
+}
+
+struct WindowRunner<H: WindowHost> {
+    config: WindowConfig,
+    host: H,
+    gfx: Option<GraphicsContext>,
+}
+
+impl<H: WindowHost> ApplicationHandler for WindowRunner<H> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gfx.is_some() {
+            return;
+        }
+        let cfg = WindowConfig {
+            title: self.config.title.clone(),
+        };
+        let gfx = GraphicsContext::new(event_loop, cfg);
+        self.host.on_ready(&gfx);
+        self.gfx = Some(gfx);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        let Some(gfx) = self.gfx.as_mut() else {
+            return;
+        };
+
+        self.host.on_window_event(gfx, &event);
+
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(new_size) => {
+                gfx.resize(new_size);
+            }
+            WindowEvent::RedrawRequested => {
+                self.host.on_redraw(gfx);
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(gfx) = self.gfx.as_ref() {
+            gfx.window.request_redraw();
+        }
+    }
+}
+
+pub fn run_window<H: WindowHost>(config: WindowConfig, host: H) {
+    let event_loop = EventLoop::new().expect("failed to create event loop");
+    let mut runner = WindowRunner {
+        config,
+        host,
+        gfx: None,
+    };
+    let _ = event_loop.run_app(&mut runner);
 }

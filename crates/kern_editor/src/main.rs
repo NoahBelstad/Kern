@@ -1,12 +1,9 @@
 use glam::{Quat, Vec3};
 use kern_renderer::{Box3D, Camera, Cube, Light, Renderer, Scene, TextureSource, Transform};
 use kern_ui::{EditorUi, VIEWPORT_FORMAT};
-use kern_window::{GraphicsContext, WindowConfig};
+use kern_window::{run_window, GraphicsContext, WindowConfig, WindowHost};
 use std::time::Instant;
-use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::window::WindowId;
 
 const ORBIT_RADIUS: f32 = 14.0;
 const ORBIT_HEIGHT: f32 = 7.0;
@@ -97,7 +94,6 @@ impl EditorApp {
 struct EditorHost {
     app: EditorApp,
     start_time: Instant,
-    gfx: Option<GraphicsContext>,
     scene_renderer: Option<Renderer>,
     ui: Option<EditorUi>,
 }
@@ -107,23 +103,32 @@ impl Default for EditorHost {
         Self {
             app: EditorApp::default(),
             start_time: Instant::now(),
-            gfx: None,
             scene_renderer: None,
             ui: None,
         }
     }
 }
 
-impl EditorHost {
-    fn render_frame(&mut self) {
+impl WindowHost for EditorHost {
+    fn on_ready(&mut self, gfx: &GraphicsContext) {
+        let scene_renderer = Renderer::new(&gfx.device, &gfx.queue, VIEWPORT_FORMAT, 1, 1);
+        let ui = EditorUi::new(&gfx.window, &gfx.device, gfx.surface_format());
+        self.scene_renderer = Some(scene_renderer);
+        self.ui = Some(ui);
+    }
+
+    fn on_window_event(&mut self, gfx: &GraphicsContext, event: &WindowEvent) {
+        if let Some(ui) = self.ui.as_mut() {
+            let _ = ui.on_window_event(&gfx.window, event);
+        }
+    }
+
+    fn on_redraw(&mut self, gfx: &mut GraphicsContext) {
         let elapsed = self.start_time.elapsed().as_secs_f32();
         self.app.update(elapsed);
 
-        let (Some(gfx), Some(scene_renderer), Some(ui)) = (
-            self.gfx.as_mut(),
-            self.scene_renderer.as_mut(),
-            self.ui.as_mut(),
-        ) else {
+        let (Some(scene_renderer), Some(ui)) = (self.scene_renderer.as_mut(), self.ui.as_mut())
+        else {
             return;
         };
 
@@ -158,56 +163,9 @@ impl EditorHost {
     }
 }
 
-impl ApplicationHandler for EditorHost {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
-            return;
-        }
-        let cfg = WindowConfig {
-            title: "Kern Engine - Ground & Cube".to_string(),
-        };
-        let gfx = GraphicsContext::new(event_loop, cfg);
-        let scene_renderer = Renderer::new(&gfx.device, &gfx.queue, VIEWPORT_FORMAT, 1, 1);
-        let ui = EditorUi::new(&gfx.window, &gfx.device, gfx.surface_format());
-
-        self.gfx = Some(gfx);
-        self.scene_renderer = Some(scene_renderer);
-        self.ui = Some(ui);
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        if let (Some(gfx), Some(ui)) = (self.gfx.as_ref(), self.ui.as_mut()) {
-            let _ = ui.on_window_event(&gfx.window, &event);
-        }
-
-        match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(new_size) => {
-                if let Some(gfx) = self.gfx.as_mut() {
-                    gfx.resize(new_size);
-                }
-            }
-            WindowEvent::RedrawRequested => {
-                self.render_frame();
-            }
-            _ => {}
-        }
-    }
-
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(gfx) = self.gfx.as_ref() {
-            gfx.window.request_redraw();
-        }
-    }
-}
-
 fn main() {
-    let event_loop = EventLoop::new().expect("create event loop");
-    let mut host = EditorHost::default();
-    let _ = event_loop.run_app(&mut host);
+    let cfg = WindowConfig {
+        title: "Kern Engine - Ground & Cube".to_string(),
+    };
+    run_window(cfg, EditorHost::default());
 }
