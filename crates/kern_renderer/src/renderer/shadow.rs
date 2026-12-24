@@ -10,7 +10,6 @@ pub(crate) const SHADOW_MAP_SIZE: u32 = 1024;
 
 pub(crate) struct ShadowSystem {
     pub(crate) pipeline: wgpu::RenderPipeline,
-    pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) light_bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) main_light_bind_group: wgpu::BindGroup,
     pub(crate) pass_light_bind_group: wgpu::BindGroup,
@@ -178,7 +177,7 @@ impl ShadowSystem {
             ],
         });
 
-        let bind_group_layout =
+        let face_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("shadow_bind_group_layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
@@ -210,7 +209,7 @@ impl ShadowSystem {
         let face_bind_groups = std::array::from_fn(|face| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("shadow_face_bind_group"),
-                layout: &bind_group_layout,
+                layout: &face_bind_group_layout,
                 entries: &[wgpu::BindGroupEntry {
                     binding: 0,
                     resource: face_buffers[face].as_entire_binding(),
@@ -224,7 +223,7 @@ impl ShadowSystem {
                 texture_layout,
                 camera_bind_group_layout,
                 &light_bind_group_layout,
-                &bind_group_layout,
+                &face_bind_group_layout,
             ],
             push_constant_ranges: &[],
         });
@@ -268,7 +267,6 @@ impl ShadowSystem {
 
         Self {
             pipeline,
-            bind_group_layout,
             light_bind_group_layout,
             main_light_bind_group,
             pass_light_bind_group,

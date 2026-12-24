@@ -1326,7 +1326,6 @@ dependencies = [
  "glam",
  "image",
  "wgpu",
- "winit",
 ]
 
 [[package]]
@@ -1345,8 +1344,6 @@ name = "kern_window"
 version = "0.1.0"
 dependencies = [
  "kern_renderer",
- "pollster",
- "winit",
 ]
 
 [[package]]

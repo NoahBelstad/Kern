@@ -1,6 +1,5 @@
 use egui_wgpu::{Renderer as EguiRenderer, ScreenDescriptor};
 use egui_winit::State as EguiWinitState;
-use std::sync::Arc;
 use winit::event::WindowEvent;
 use winit::window::Window;
 
