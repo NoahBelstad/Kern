@@ -9,7 +9,6 @@ egui-winit = "0.29"
 egui-wgpu = "0.29"
 bytemuck = { version = "1", features = ["derive"] }
 glam = "0.29"
-pollster = "0.4"
 wgpu = "22"
 winit = "0.30"
 kern_renderer = { path = "../kern_renderer" }
