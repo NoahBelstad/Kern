@@ -61,9 +61,7 @@ fn vs_shadow(model: VertexInput, instance: InstanceInput) -> ShadowVertexOutput 
 }
 
 @fragment
-fn fs_shadow(in: ShadowVertexOutput) {
-    let _dist = length(in.world_pos - shadow_uniform.light_pos);
-}
+fn fs_shadow(in: ShadowVertexOutput) {}
 
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
@@ -100,40 +98,35 @@ fn perspective_depth(z: f32, near: f32, far: f32) -> f32 {
     return (far * (clamped_z - near)) / (clamped_z * (far - near));
 }
 
-fn sample_shadow_tap(dir: vec3<f32>, offset: vec3<f32>, compare_depth: f32) -> f32 {
-    let d = normalize(dir + offset);
-    return textureSampleCompare(t_shadow, s_shadow, d, compare_depth);
+fn cube_face_forward(v: vec3<f32>) -> vec3<f32> {
+    let a = abs(v);
+    if (a.x >= a.y && a.x >= a.z) {
+        return vec3<f32>(sign(v.x), 0.0, 0.0);
+    }
+    if (a.y >= a.x && a.y >= a.z) {
+        return vec3<f32>(0.0, sign(v.y), 0.0);
+    }
+    return vec3<f32>(0.0, 0.0, sign(v.z));
 }
 
-fn compute_shadow(world_pos: vec3<f32>, light_pos: vec3<f32>) -> f32 {
-    let to_frag = world_pos - light_pos;
-    let abs_d = abs(to_frag);
-    // Distance along the active cubemap face's viewing axis
-    let face_depth = max(abs_d.x, max(abs_d.y, abs_d.z));
+fn compute_shadow(world_pos: vec3<f32>, world_normal: vec3<f32>, light_pos: vec3<f32>) -> f32 {
+    let biased_pos = world_pos + normalize(world_normal) * 0.015;
+    let to_frag = biased_pos - light_pos;
+    let fwd = cube_face_forward(to_frag);
+    let z_dist = max(dot(to_frag, fwd), 0.0);
 
     let near = 0.2;
-    let far = 400.0;
-    let bias = 0.0015;
-    let compare_depth = clamp(perspective_depth(face_depth, near, far) - bias, 0.0, 1.0);
+    let far = 35.0;
+    let compare_depth = clamp(perspective_depth(z_dist, near, far), 0.0, 1.0);
 
-    let dir = normalize(to_frag);
-    let eps = 0.0015;
-
-    var sum = 0.0;
-    sum += sample_shadow_tap(dir, vec3<f32>(0.0, 0.0, 0.0), compare_depth);
-    sum += sample_shadow_tap(dir, vec3<f32>(eps, 0.0, 0.0), compare_depth);
-    sum += sample_shadow_tap(dir, vec3<f32>(-eps, 0.0, 0.0), compare_depth);
-    sum += sample_shadow_tap(dir, vec3<f32>(0.0, eps, 0.0), compare_depth);
-    sum += sample_shadow_tap(dir, vec3<f32>(0.0, -eps, 0.0), compare_depth);
-    return sum / 5.0;
+    let dir = normalize(vec3<f32>(-to_frag.x, to_frag.y, to_frag.z));
+    return textureSampleCompare(t_shadow, s_shadow, dir, compare_depth);
 }
-
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(t_diffuse, s_diffuse, in.tex_coords).rgb;
 
-    // Without a light in the scene, keep a dim baseline so nothing is invisible.
     if (light.intensity <= 0.0) {
         return vec4<f32>(albedo * 0.15, 1.0);
     }
@@ -148,7 +141,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     var visibility = 1.0;
     if (light.shadows_enabled != 0u) {
-        visibility = compute_shadow(in.world_pos, light.position);
+        visibility = compute_shadow(in.world_pos, n, light.position);
     }
 
     let ambient = albedo * 0.08;

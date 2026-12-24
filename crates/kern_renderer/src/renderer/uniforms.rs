@@ -2,7 +2,7 @@ use crate::scene::Light;
 use glam::{Mat4, Vec3};
 
 pub(crate) const SHADOW_NEAR: f32 = 0.2;
-pub(crate) const SHADOW_FAR: f32 = 400.0;
+pub(crate) const SHADOW_FAR: f32 = 35.0;
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -109,8 +109,8 @@ pub(crate) fn cube_face_matrices(light_pos: Vec3) -> [Mat4; 6] {
     let faces: [(Vec3, Vec3); 6] = [
         (Vec3::X, Vec3::NEG_Y),
         (Vec3::NEG_X, Vec3::NEG_Y),
-        (Vec3::Y, Vec3::Z),
-        (Vec3::NEG_Y, Vec3::NEG_Z),
+        (Vec3::Y, Vec3::NEG_Z),
+        (Vec3::NEG_Y, Vec3::Z),
         (Vec3::Z, Vec3::NEG_Y),
         (Vec3::NEG_Z, Vec3::NEG_Y),
     ];

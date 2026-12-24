@@ -12,57 +12,63 @@ const FLOOR_DEPTH: f32 = 80.0;
 
 const CUBE_SIZE: f32 = 1.0;
 const CUBE_LIFT_Y: f32 = 0.0;
+const FLOOR_TOP_Y: f32 = 0.0;
 
 struct EditorApp {
     scene: Scene,
+    cube_id: usize,
+    cube_base_y: f32,
 }
 
 impl Default for EditorApp {
     fn default() -> Self {
         let mut scene = Scene::new();
 
-        let cube_y = CUBE_SIZE * 0.5 + CUBE_LIFT_Y;
+        let cube_base_y = FLOOR_TOP_Y + CUBE_SIZE * 0.5 + CUBE_LIFT_Y;
+        let light_pos = Vec3::new(10.0, 18.0, 10.0);
 
         scene.camera = Camera {
             eye: Vec3::new(ORBIT_RADIUS, ORBIT_HEIGHT, 0.0),
-            target: Vec3::new(0.0, cube_y, 0.0),
+            target: Vec3::new(0.0, cube_base_y, 0.0),
             zfar: 300.0,
             ..Camera::default()
         };
 
         scene.set_light(Light {
-            position: Vec3::new(10.0, 18.0, 10.0),
+            position: light_pos,
             color: Vec3::new(1.0, 0.96, 0.88),
             intensity: 14.0,
             shadows_enabled: true,
         });
 
         let tex = TextureSource::DefaultCrate;
-        let floor_top_y = 0.0;
 
-        // Wide ground with top surface at y = 0.0
         scene.add_mesh(
             Box3D::mesh(FLOOR_WIDTH, FLOOR_THICKNESS, FLOOR_DEPTH),
             tex.clone(),
             Transform {
-                position: Vec3::new(0.0, floor_top_y - FLOOR_THICKNESS * 0.5, 0.0),
+                position: Vec3::new(0.0, FLOOR_TOP_Y - FLOOR_THICKNESS * 0.5, 0.0),
                 rotation: Quat::IDENTITY,
                 scale: Vec3::ONE,
             },
         );
 
-        // Cube resting flush on top of the ground
-        scene.add_mesh(
+        let initial_cube_pos = Vec3::new(0.0, cube_base_y, 0.0);
+        let cube_id = scene.add_mesh(
             Cube::mesh(),
             tex,
             Transform {
-                position: Vec3::new(0.0, floor_top_y + cube_y, 0.0),
+                position: initial_cube_pos,
                 rotation: Quat::IDENTITY,
                 scale: Vec3::splat(CUBE_SIZE),
             },
         );
 
-        Self { scene }
+        Self {
+            scene,
+            cube_id,
+            cube_base_y,
+        }
     }
 }
 
@@ -82,6 +88,11 @@ impl EngineApp for EditorApp {
             ORBIT_HEIGHT,
             angle.sin() * ORBIT_RADIUS,
         );
+
+        let cube_x = (elapsed_secs * 0.8).sin() * 4.0;
+        if let Some(obj) = self.scene.object_mut(self.cube_id) {
+            obj.transform.position = Vec3::new(cube_x, self.cube_base_y, 0.0);
+        }
     }
 }
 

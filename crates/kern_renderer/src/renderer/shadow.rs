@@ -1,6 +1,8 @@
 use crate::mesh::Vertex;
 use crate::renderer::batch::DrawBatch;
-use crate::renderer::uniforms::{cube_face_matrices, InstanceRaw, ShadowUniform};
+use crate::renderer::uniforms::{
+    cube_face_matrices, InstanceRaw, ShadowUniform, SHADOW_FAR, SHADOW_NEAR,
+};
 use glam::Mat4;
 use wgpu::util::DeviceExt;
 
@@ -26,6 +28,7 @@ impl ShadowSystem {
         camera_bind_group_layout: &wgpu::BindGroupLayout,
         light_buffer: &wgpu::Buffer,
     ) -> Self {
+        let _ = (SHADOW_NEAR, SHADOW_FAR);
         let shadow_cube_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("shadow_cube_texture"),
             size: wgpu::Extent3d {
@@ -257,10 +260,9 @@ impl ShadowSystem {
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState {
                     constant: 1,
-                    slope_scale: 1.0,
+                    slope_scale: 0.5,
                     clamp: 0.0,
                 },
-
             }),
             multisample: wgpu::MultisampleState::default(),
             multiview: None,
