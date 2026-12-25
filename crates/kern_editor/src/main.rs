@@ -1,0 +1,580 @@
+mod camera_controller;
+mod scene_sync;
+mod scene_tree;
+
+use camera_controller::StudioCameraController;
+use glam::{Quat, Vec3};
+use kern_renderer::{Camera, Renderer, Scene};
+use kern_ui::{
+    EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, InspectorEdit, InspectorKindData,
+    InspectorSelection, VIEWPORT_FORMAT,
+};
+use kern_window::{run_window, GraphicsContext, WindowConfig, WindowHost};
+use scene_sync::sync_tree_to_renderer_scene;
+use scene_tree::{
+    InstanceKind, NodeId, SceneTree, DEFAULT_LIGHT_COLOR, DEFAULT_LIGHT_INTENSITY,
+    DEFAULT_LIGHT_POSITION, DEFAULT_PART_SIZE,
+};
+use std::time::Instant;
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::keyboard::{KeyCode, PhysicalKey};
+
+const INITIAL_CAMERA_EYE: Vec3 = Vec3::new(14.0, 7.0, 0.0);
+const INITIAL_CAMERA_TARGET: Vec3 = Vec3::new(0.0, 0.5, 0.0);
+
+struct EditorApp {
+    pub scene: Scene,
+    pub scene_tree: SceneTree,
+    pub camera_controller: StudioCameraController,
+}
+
+impl Default for EditorApp {
+    fn default() -> Self {
+        let mut scene = Scene::new();
+        scene.camera = Camera {
+            eye: INITIAL_CAMERA_EYE,
+            target: INITIAL_CAMERA_TARGET,
+            zfar: 300.0,
+            ..Camera::default()
+        };
+
+        let camera_controller = StudioCameraController::from_camera(&scene.camera);
+
+        let mut scene_tree = SceneTree::new();
+        let workspace_id = scene_tree.workspace_id;
+        scene_tree.add_light(
+            Some(workspace_id),
+            "Light",
+            DEFAULT_LIGHT_POSITION,
+            DEFAULT_LIGHT_COLOR,
+            DEFAULT_LIGHT_INTENSITY,
+            true,
+        );
+        scene_tree.add_part(
+            Some(workspace_id),
+            "Part",
+            DEFAULT_PART_SIZE,
+            Vec3::new(0.0, 0.5, 0.0),
+            Quat::IDENTITY,
+        );
+
+        Self {
+            scene,
+            scene_tree,
+            camera_controller,
+        }
+    }
+}
+
+impl EditorApp {
+    fn update(
+        &mut self,
+        dt_secs: f32,
+        viewport_hovered: bool,
+        viewport_dragging: bool,
+        egui_wants_keyboard: bool,
+    ) {
+        self.camera_controller.update(
+            &mut self.scene.camera,
+            dt_secs,
+            viewport_hovered || viewport_dragging,
+            egui_wants_keyboard,
+        );
+        sync_tree_to_renderer_scene(&self.scene_tree, &mut self.scene);
+    }
+
+    fn focus_selected(&mut self) {
+        let Some(selected_id) = self.scene_tree.selected else {
+            return;
+        };
+        let Some(node) = self.scene_tree.get(selected_id) else {
+            return;
+        };
+
+        let focus_point = match node.kind {
+            InstanceKind::Part { position, .. } => Some(position),
+            InstanceKind::Light { position, .. } => Some(position),
+            InstanceKind::Folder => None,
+        };
+
+        if let Some(pt) = focus_point {
+            self.camera_controller.focus_on(&mut self.scene.camera, pt);
+        }
+    }
+
+    fn build_explorer_items(&self) -> Vec<ExplorerItem> {
+        let mut out = Vec::new();
+        for &root_id in self.scene_tree.roots() {
+            self.collect_item(root_id, 0, &mut out);
+        }
+        out
+    }
+
+    fn collect_item(&self, node_id: NodeId, depth: usize, out: &mut Vec<ExplorerItem>) {
+        let Some(node) = self.scene_tree.get(node_id) else {
+            return;
+        };
+
+        let kind = match node.kind {
+            InstanceKind::Folder => ExplorerKind::Folder,
+            InstanceKind::Part { .. } => ExplorerKind::Part,
+            InstanceKind::Light { .. } => ExplorerKind::Light,
+        };
+
+        out.push(ExplorerItem {
+            id: node.id.0,
+            name: node.name.clone(),
+            kind,
+            depth,
+            selected: self.scene_tree.selected == Some(node.id),
+            is_workspace: node.id == self.scene_tree.workspace_id,
+        });
+
+        for &child_id in &node.children {
+            self.collect_item(child_id, depth + 1, out);
+        }
+    }
+
+    fn build_inspector_selection(&self) -> Option<InspectorSelection> {
+        let selected_id = self.scene_tree.selected?;
+        let node = self.scene_tree.get(selected_id)?;
+
+        let kind = match node.kind {
+            InstanceKind::Folder => InspectorKindData::Folder,
+            InstanceKind::Part {
+                size,
+                position,
+                rotation,
+                use_texture,
+                use_color,
+                color,
+            } => {
+                let (rx, ry, rz) = rotation.to_euler(glam::EulerRot::XYZ);
+                InspectorKindData::Part {
+                    size: size.to_array(),
+                    position: position.to_array(),
+                    rotation_deg: [rx.to_degrees(), ry.to_degrees(), rz.to_degrees()],
+                    use_texture,
+                    texture_path: node.texture_path.clone(),
+                    use_color,
+                    color: color.to_array(),
+                }
+            }
+            InstanceKind::Light {
+                position,
+                color,
+                intensity,
+                shadows_enabled,
+            } => InspectorKindData::Light {
+                position: position.to_array(),
+                color: color.to_array(),
+                intensity,
+                shadows_enabled,
+            },
+        };
+
+        Some(InspectorSelection {
+            id: node.id.0,
+            name: node.name.clone(),
+            kind,
+            is_workspace: node.id == self.scene_tree.workspace_id,
+        })
+    }
+
+    fn apply_explorer_action(&mut self, action: ExplorerAction) {
+        match action {
+            ExplorerAction::Select(raw_id) => {
+                let id = NodeId(raw_id);
+                if self.scene_tree.get(id).is_some() {
+                    self.scene_tree.selected = Some(id);
+                }
+            }
+            ExplorerAction::AddFolder { parent_id } => {
+                let parent = NodeId(parent_id);
+                if let Some(new_id) =
+                    self.scene_tree
+                        .add_child(Some(parent), "Folder", InstanceKind::Folder)
+                {
+                    self.scene_tree.selected = Some(new_id);
+                }
+            }
+            ExplorerAction::AddPart { parent_id } => {
+                let parent = NodeId(parent_id);
+                if let Some(new_id) = self.scene_tree.add_part(
+                    Some(parent),
+                    "Part",
+                    DEFAULT_PART_SIZE,
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                ) {
+                    self.scene_tree.selected = Some(new_id);
+                }
+            }
+            ExplorerAction::AddLight { parent_id } => {
+                let parent = NodeId(parent_id);
+                if let Some(new_id) = self.scene_tree.add_light(
+                    Some(parent),
+                    "Light",
+                    DEFAULT_LIGHT_POSITION,
+                    DEFAULT_LIGHT_COLOR,
+                    DEFAULT_LIGHT_INTENSITY,
+                    true,
+                ) {
+                    self.scene_tree.selected = Some(new_id);
+                }
+            }
+            ExplorerAction::Delete(raw_id) => {
+                let id = NodeId(raw_id);
+                let _ = self.scene_tree.remove(id);
+            }
+        }
+    }
+
+    fn apply_inspector_edit(&mut self, edit: InspectorEdit) {
+        match edit {
+            InspectorEdit::Rename { id, name } => {
+                let node_id = NodeId(id);
+                if node_id == self.scene_tree.workspace_id {
+                    return;
+                }
+                if let Some(node) = self.scene_tree.get_mut(node_id) {
+                    node.name = name;
+                }
+            }
+            InspectorEdit::PartTransform {
+                id,
+                size,
+                position,
+                rotation_deg,
+            } => {
+                let node_id = NodeId(id);
+                if let Some(node) = self.scene_tree.get_mut(node_id) {
+                    if let InstanceKind::Part {
+                        size: s,
+                        position: p,
+                        rotation: r,
+                        ..
+                    } = &mut node.kind
+                    {
+                        *s = Vec3::new(
+                            size[0].max(0.01),
+                            size[1].max(0.01),
+                            size[2].max(0.01),
+                        );
+                        *p = Vec3::from_array(position);
+                        *r = Quat::from_euler(
+                            glam::EulerRot::XYZ,
+                            rotation_deg[0].to_radians(),
+                            rotation_deg[1].to_radians(),
+                            rotation_deg[2].to_radians(),
+                        );
+                    }
+                }
+            }
+            InspectorEdit::PartAppearance {
+                id,
+                use_texture,
+                texture_path,
+                use_color,
+                color,
+            } => {
+                let node_id = NodeId(id);
+                if let Some(node) = self.scene_tree.get_mut(node_id) {
+                    if let InstanceKind::Part {
+                        use_texture: ut,
+                        use_color: uc,
+                        color: c,
+                        ..
+                    } = &mut node.kind
+                    {
+                        *ut = use_texture;
+                        *uc = use_color;
+                        *c = Vec3::from_array(color);
+                    }
+                    node.texture_path = texture_path;
+                }
+            }
+            InspectorEdit::LightProps {
+                id,
+                position,
+                color,
+                intensity,
+                shadows_enabled,
+            } => {
+                let node_id = NodeId(id);
+                if let Some(node) = self.scene_tree.get_mut(node_id) {
+                    if let InstanceKind::Light {
+                        position: p,
+                        color: c,
+                        intensity: i,
+                        shadows_enabled: shd,
+                    } = &mut node.kind
+                    {
+                        *p = Vec3::from_array(position);
+                        *c = Vec3::from_array(color);
+                        *i = intensity;
+                        *shd = shadows_enabled;
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct EditorHost {
+    app: EditorApp,
+    last_frame_time: Instant,
+    scene_renderer: Option<Renderer>,
+    ui: Option<EditorUi>,
+    cursor_logical: Option<(f64, f64)>,
+    viewport_rect_logical: [f32; 4],
+    viewport_dragging: bool,
+    egui_wants_keyboard: bool,
+}
+
+impl Default for EditorHost {
+    fn default() -> Self {
+        Self {
+            app: EditorApp::default(),
+            last_frame_time: Instant::now(),
+            scene_renderer: None,
+            ui: None,
+            cursor_logical: None,
+            viewport_rect_logical: [0.0; 4],
+            viewport_dragging: false,
+            egui_wants_keyboard: false,
+        }
+    }
+}
+
+impl EditorHost {
+    fn is_cursor_in_viewport(&self) -> bool {
+        let Some((x, y)) = self.cursor_logical else {
+            return false;
+        };
+        let [min_x, min_y, max_x, max_y] = self.viewport_rect_logical;
+        let xf = x as f32;
+        let yf = y as f32;
+        xf >= min_x && xf <= max_x && yf >= min_y && yf <= max_y
+    }
+}
+
+impl WindowHost for EditorHost {
+    fn on_ready(&mut self, gfx: &GraphicsContext) {
+        let scene_renderer = Renderer::new(&gfx.device, &gfx.queue, VIEWPORT_FORMAT, 1, 1);
+        let ui = EditorUi::new(&gfx.window, &gfx.device, gfx.surface_format());
+        gfx.window.set_cursor_visible(true);
+        self.scene_renderer = Some(scene_renderer);
+        self.ui = Some(ui);
+        self.last_frame_time = Instant::now();
+    }
+
+    fn on_window_event(&mut self, gfx: &GraphicsContext, event: &WindowEvent) {
+        if let Some(ui) = self.ui.as_mut() {
+            let _ = ui.on_window_event(&gfx.window, event);
+            self.egui_wants_keyboard = ui.wants_keyboard_input();
+        }
+
+        let hovered = self.is_cursor_in_viewport();
+        let active = hovered || self.viewport_dragging;
+
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                let scale = gfx.window.scale_factor();
+                let lx = position.x / scale;
+                let ly = position.y / scale;
+                self.cursor_logical = Some((lx, ly));
+                self.app.camera_controller.on_cursor_moved(
+                    &mut self.app.scene.camera,
+                    lx,
+                    ly,
+                    active,
+                );
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if *button == MouseButton::Right {
+                    if *state == ElementState::Pressed && hovered {
+                        gfx.window.set_cursor_visible(false);
+                    } else if *state == ElementState::Released {
+                        gfx.window.set_cursor_visible(true);
+                    }
+                }
+                if *state == ElementState::Pressed && hovered {
+                    self.viewport_dragging = true;
+                } else if *state == ElementState::Released {
+                    self.viewport_dragging = false;
+                }
+                self.app
+                    .camera_controller
+                    .on_mouse_button(*button, *state, hovered);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.app.camera_controller.on_mouse_wheel(
+                    &mut self.app.scene.camera,
+                    *delta,
+                    hovered,
+                    self.egui_wants_keyboard,
+                );
+            }
+            WindowEvent::KeyboardInput { event: key_ev, .. } => {
+                self.app.camera_controller.on_key_event(key_ev);
+                if key_ev.state == ElementState::Pressed
+                    && !key_ev.repeat
+                    && !self.egui_wants_keyboard
+                    && hovered
+                    && matches!(key_ev.physical_key, PhysicalKey::Code(KeyCode::KeyF))
+                {
+                    self.app.focus_selected();
+                }
+            }
+            WindowEvent::Focused(false) => {
+                gfx.window.set_cursor_visible(true);
+                self.viewport_dragging = false;
+                self.app.camera_controller.clear_inputs_on_unfocus();
+            }
+            _ => {}
+        }
+    }
+
+    fn on_redraw(&mut self, gfx: &mut GraphicsContext) {
+        let now = Instant::now();
+        let dt_secs = (now - self.last_frame_time).as_secs_f32();
+        self.last_frame_time = now;
+
+        let hovered = self.is_cursor_in_viewport();
+        self.app.update(
+            dt_secs,
+            hovered,
+            self.viewport_dragging,
+            self.egui_wants_keyboard,
+        );
+
+        let (Some(scene_renderer), Some(ui)) = (self.scene_renderer.as_mut(), self.ui.as_mut())
+        else {
+            return;
+        };
+
+        let explorer_items = self.app.build_explorer_items();
+        let selection = self.app.build_inspector_selection();
+        let mut plan = ui.build_frame(&gfx.window, &explorer_items, selection.as_ref());
+        self.viewport_rect_logical = plan.scene_viewport_rect;
+        self.egui_wants_keyboard = ui.wants_keyboard_input();
+
+        if let Some(action) = plan.explorer_action.take() {
+            self.app.apply_explorer_action(action);
+        }
+        if let Some(edit) = plan.inspector_edit.take() {
+            self.app.apply_inspector_edit(edit);
+        }
+
+        ui.prepare_viewports(&gfx.device, &plan);
+
+        let vp_size = ui.scene_viewport.size();
+        scene_renderer.render_to_view(
+            &gfx.device,
+            &gfx.queue,
+            &self.app.scene,
+            ui.scene_viewport.view(),
+            vp_size[0],
+            vp_size[1],
+        );
+
+        let Some(frame) = gfx.acquire_current_texture() else {
+            return;
+        };
+        let surface_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        ui.render_to_surface(
+            &gfx.device,
+            &gfx.queue,
+            &surface_view,
+            gfx.surface_size(),
+            plan,
+        );
+        frame.present();
+    }
+}
+
+fn main() {
+    let cfg = WindowConfig {
+        title: "Kern Engine".to_string(),
+    };
+    run_window(cfg, EditorHost::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_app_creates_workspace_with_light_and_part() {
+        let app = EditorApp::default();
+        let items = app.build_explorer_items();
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0].name, "Workspace");
+        assert!(items[0].is_workspace);
+        assert_eq!(items[0].depth, 0);
+        assert_eq!(items[1].depth, 1);
+        assert_eq!(items[2].depth, 1);
+    }
+
+    #[test]
+    fn explorer_actions_add_select_and_delete_nodes() {
+        let mut app = EditorApp::default();
+        let ws_id = app.scene_tree.workspace_id.0;
+
+        app.apply_explorer_action(ExplorerAction::AddPart { parent_id: ws_id });
+        let selected_id = app.scene_tree.selected.expect("new part should be selected");
+        assert!(app.scene_tree.get(selected_id).is_some());
+
+        app.apply_explorer_action(ExplorerAction::Delete(selected_id.0));
+        assert!(app.scene_tree.get(selected_id).is_none());
+        assert!(app.scene_tree.selected.is_none());
+    }
+
+    #[test]
+    fn inspector_edits_protect_workspace_and_clamp_part_size() {
+        let mut app = EditorApp::default();
+        let ws_id = app.scene_tree.workspace_id;
+
+        app.apply_inspector_edit(InspectorEdit::Rename {
+            id: ws_id.0,
+            name: "HackedWorkspace".to_string(),
+        });
+        assert_eq!(app.scene_tree.get(ws_id).unwrap().name, "Workspace");
+
+        let part_id = app
+            .scene_tree
+            .add_part(Some(ws_id), "Box", Vec3::ONE, Vec3::ZERO, Quat::IDENTITY)
+            .unwrap();
+        app.apply_inspector_edit(InspectorEdit::PartTransform {
+            id: part_id.0,
+            size: [-5.0, 0.0, 2.0],
+            position: [1.0, 2.0, 3.0],
+            rotation_deg: [0.0, 90.0, 0.0],
+        });
+
+        let node = app.scene_tree.get(part_id).unwrap();
+        match node.kind {
+            InstanceKind::Part { size, position, .. } => {
+                assert_eq!(size, Vec3::new(0.01, 0.01, 2.0));
+                assert_eq!(position, Vec3::new(1.0, 2.0, 3.0));
+            }
+            _ => panic!("expected Part"),
+        }
+    }
+
+    #[test]
+    fn cursor_in_viewport_checks_inclusive_bounds() {
+        let mut host = EditorHost::default();
+        host.viewport_rect_logical = [100.0, 50.0, 500.0, 400.0];
+
+        host.cursor_logical = Some((100.0, 50.0));
+        assert!(host.is_cursor_in_viewport());
+
+        host.cursor_logical = Some((99.9, 50.0));
+        assert!(!host.is_cursor_in_viewport());
+    }
+}

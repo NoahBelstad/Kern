@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kern_renderer",
+    "crates/kern_window",
+    "crates/kern_editor",
+]
