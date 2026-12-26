@@ -11,12 +11,14 @@ Kern is an early-stage project, and contributions that keep the code clear and a
 First, fork `NoahBelstad/Kern` on GitHub. Then clone your fork, add the original repository as `upstream`, and create your branch from `upstream/dev`:
 
 ```bash
-git clone https://github.com/<your-username>/Kern.git
+git clone https://github.com/NoahBelstad/Kern.git
 cd Kern
 git remote add upstream https://github.com/NoahBelstad/Kern.git
 git fetch upstream
 git switch -c feature/short-description upstream/dev
 ```
+
+or use 'Fork' on github.
 
 Push your branch to your fork and open a pull request from it:
 
