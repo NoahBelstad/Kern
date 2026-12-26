@@ -129,7 +129,8 @@ impl EditorUi {
             .tessellate(plan.full_output.shapes, plan.pixels_per_point);
 
         for (id, image_delta) in &plan.full_output.textures_delta.set {
-            self.renderer.update_texture(device, queue, *id, image_delta);
+            self.renderer
+                .update_texture(device, queue, *id, image_delta);
         }
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -168,7 +169,11 @@ impl EditorUi {
             self.renderer.free_texture(id);
         }
 
-        queue.submit(user_cmd_bufs.into_iter().chain(std::iter::once(encoder.finish())));
+        queue.submit(
+            user_cmd_bufs
+                .into_iter()
+                .chain(std::iter::once(encoder.finish())),
+        );
     }
 }
 

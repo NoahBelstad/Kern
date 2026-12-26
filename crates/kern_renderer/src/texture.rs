@@ -197,8 +197,9 @@ fn load_rgba_image(source: &TextureSource) -> image::RgbaImage {
         } => {
             let w = (*width).max(1);
             let h = (*height).max(1);
-            image::RgbaImage::from_raw(w, h, rgba.clone())
-                .unwrap_or_else(|| image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255])))
+            image::RgbaImage::from_raw(w, h, rgba.clone()).unwrap_or_else(|| {
+                image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]))
+            })
         }
         TextureSource::Tinted { base, tint } => {
             let mut img = load_rgba_image(base);

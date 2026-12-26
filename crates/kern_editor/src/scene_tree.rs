@@ -66,12 +66,7 @@ impl SceneTree {
         tree
     }
 
-    fn alloc_node(
-        &mut self,
-        name: String,
-        kind: InstanceKind,
-        parent: Option<NodeId>,
-    ) -> NodeId {
+    fn alloc_node(&mut self, name: String, kind: InstanceKind, parent: Option<NodeId>) -> NodeId {
         let id = NodeId(self.nodes.len());
         self.nodes.push(Some(Instance {
             id,
@@ -255,22 +250,40 @@ mod tests {
         let ws = tree.workspace_id;
 
         let part_id = tree
-            .add_part(Some(ws), "Spawn", Vec3::ONE, Vec3::new(1.0, 2.0, 3.0), Quat::IDENTITY)
+            .add_part(
+                Some(ws),
+                "Spawn",
+                Vec3::ONE,
+                Vec3::new(1.0, 2.0, 3.0),
+                Quat::IDENTITY,
+            )
             .expect("part should be added");
         let light_id = tree
-            .add_light(Some(ws), "Sun", Vec3::new(0.0, 10.0, 0.0), Vec3::ONE, 2.5, true)
+            .add_light(
+                Some(ws),
+                "Sun",
+                Vec3::new(0.0, 10.0, 0.0),
+                Vec3::ONE,
+                2.5,
+                true,
+            )
             .expect("light should be added");
 
         let ws_node = tree.get(ws).unwrap();
         assert_eq!(ws_node.children, vec![part_id, light_id]);
         assert_eq!(tree.get(part_id).unwrap().parent, Some(ws));
-        assert_eq!(tree.first_light(), Some((Vec3::new(0.0, 10.0, 0.0), Vec3::ONE, 2.5, true)));
+        assert_eq!(
+            tree.first_light(),
+            Some((Vec3::new(0.0, 10.0, 0.0), Vec3::ONE, 2.5, true))
+        );
     }
 
     #[test]
     fn add_child_with_missing_parent_returns_none() {
         let mut tree = SceneTree::new();
-        assert!(tree.add_child(Some(NodeId(9999)), "Orphan", InstanceKind::Folder).is_none());
+        assert!(tree
+            .add_child(Some(NodeId(9999)), "Orphan", InstanceKind::Folder)
+            .is_none());
     }
 
     #[test]
@@ -284,9 +297,17 @@ mod tests {
     #[test]
     fn remove_deletes_entire_subtree_and_clears_selected_descendant() {
         let mut tree = SceneTree::new();
-        let folder = tree.add_child(None, "Level1", InstanceKind::Folder).unwrap();
+        let folder = tree
+            .add_child(None, "Level1", InstanceKind::Folder)
+            .unwrap();
         let child_part = tree
-            .add_part(Some(folder), "Platform", DEFAULT_PART_SIZE, Vec3::ZERO, Quat::IDENTITY)
+            .add_part(
+                Some(folder),
+                "Platform",
+                DEFAULT_PART_SIZE,
+                Vec3::ZERO,
+                Quat::IDENTITY,
+            )
             .unwrap();
         let grand_light = tree
             .add_light(Some(child_part), "Glow", Vec3::ZERO, Vec3::ONE, 1.0, false)
@@ -299,6 +320,9 @@ mod tests {
         assert!(tree.get(child_part).is_none());
         assert!(tree.get(grand_light).is_none());
         assert!(tree.selected.is_none());
-        assert_eq!(tree.get(tree.workspace_id).unwrap().children, Vec::<NodeId>::new());
+        assert_eq!(
+            tree.get(tree.workspace_id).unwrap().children,
+            Vec::<NodeId>::new()
+        );
     }
 }

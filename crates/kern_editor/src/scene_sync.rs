@@ -50,12 +50,7 @@ pub fn sync_tree_to_renderer_scene(tree: &SceneTree, scene: &mut Scene) {
         });
 }
 
-fn sync_node(
-    tree: &SceneTree,
-    node_id: NodeId,
-    parent_world: Mat4,
-    scene: &mut Scene,
-) {
+fn sync_node(tree: &SceneTree, node_id: NodeId, parent_world: Mat4, scene: &mut Scene) {
     let Some(node) = tree.get(node_id) else {
         return;
     };
@@ -78,8 +73,7 @@ fn sync_node(
             let world_matrix = parent_world * local_transform.to_matrix();
             let (world_scale, world_rot, world_pos) = world_matrix.to_scale_rotation_translation();
 
-            let texture =
-                part_texture_source(use_texture, &node.texture_path, use_color, color);
+            let texture = part_texture_source(use_texture, &node.texture_path, use_color, color);
 
             scene.add_mesh(
                 Cube::mesh(),
@@ -137,8 +131,21 @@ mod tests {
         let mut tree = SceneTree::new();
         let ws = tree.workspace_id;
         tree.add_part(Some(ws), "PartA", Vec3::ONE, Vec3::ZERO, Quat::IDENTITY);
-        tree.add_part(Some(ws), "PartB", Vec3::ONE, Vec3::new(2.0, 0.0, 0.0), Quat::IDENTITY);
-        tree.add_light(Some(ws), "Light1", Vec3::new(3.0, 4.0, 5.0), Vec3::ONE, 6.0, true);
+        tree.add_part(
+            Some(ws),
+            "PartB",
+            Vec3::ONE,
+            Vec3::new(2.0, 0.0, 0.0),
+            Quat::IDENTITY,
+        );
+        tree.add_light(
+            Some(ws),
+            "Light1",
+            Vec3::new(3.0, 4.0, 5.0),
+            Vec3::ONE,
+            6.0,
+            true,
+        );
 
         let mut scene = Scene::new();
         sync_tree_to_renderer_scene(&tree, &mut scene);

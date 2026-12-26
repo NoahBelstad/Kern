@@ -29,12 +29,7 @@ impl Camera {
     pub fn view_projection(&self, width: u32, height: u32) -> Mat4 {
         let aspect = width.max(1) as f32 / height.max(1) as f32;
         let view = Mat4::look_at_rh(self.eye, self.target, self.up);
-        let proj = Mat4::perspective_rh(
-            self.fovy_deg.to_radians(),
-            aspect,
-            self.znear,
-            self.zfar,
-        );
+        let proj = Mat4::perspective_rh(self.fovy_deg.to_radians(), aspect, self.znear, self.zfar);
         proj * view
     }
 }
@@ -104,12 +99,7 @@ impl Scene {
         self.light = Some(light);
     }
 
-    pub fn add_mesh(
-        &mut self,
-        mesh: Mesh,
-        texture: TextureSource,
-        transform: Transform,
-    ) -> usize {
+    pub fn add_mesh(&mut self, mesh: Mesh, texture: TextureSource, transform: Transform) -> usize {
         let id = self.objects.len();
         self.objects.push(MeshObject {
             mesh,
@@ -163,6 +153,9 @@ mod tests {
         if let Some(obj) = scene.object_mut(id0) {
             obj.transform.position = Vec3::new(3.0, 4.0, 5.0);
         }
-        assert_eq!(scene.objects[0].transform.position, Vec3::new(3.0, 4.0, 5.0));
+        assert_eq!(
+            scene.objects[0].transform.position,
+            Vec3::new(3.0, 4.0, 5.0)
+        );
     }
 }

@@ -51,8 +51,7 @@ pub(crate) fn build_batches(
             continue;
         }
 
-        let texture_bind_group =
-            texture_cache.get_or_create(device, queue, &obj.texture);
+        let texture_bind_group = texture_cache.get_or_create(device, queue, &obj.texture);
         let gpu_mesh = upload_mesh(device, &obj.mesh);
         let instance = InstanceRaw::from_matrix(obj.transform.to_matrix());
 

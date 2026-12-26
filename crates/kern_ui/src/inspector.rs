@@ -60,11 +60,7 @@ fn draw_vec3_row(ui: &mut egui::Ui, label: &str, values: &mut [f32; 3], speed: f
     ui.horizontal(|ui| {
         for (axis, v) in ["X", "Y", "Z"].iter().zip(values.iter_mut()) {
             ui.label(*axis);
-            let resp = ui.add(
-                egui::DragValue::new(v)
-                    .speed(speed)
-                    .max_decimals(2),
-            );
+            let resp = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(2));
             if resp.changed() {
                 changed = true;
             }
@@ -103,10 +99,7 @@ pub(crate) fn draw_inspector_panel(
             if sel.is_workspace {
                 ui.add_enabled(false, egui::TextEdit::singleline(&mut name));
             } else if ui.text_edit_singleline(&mut name).changed() {
-                *inspector_edit = Some(InspectorEdit::Rename {
-                    id: sel.id,
-                    name,
-                });
+                *inspector_edit = Some(InspectorEdit::Rename { id: sel.id, name });
             }
 
             match &sel.kind {
@@ -234,9 +227,7 @@ pub(crate) fn draw_inspector_panel(
                         )
                         .changed();
 
-                    let shd_changed = ui
-                        .checkbox(&mut next_shadows, "Shadows Enabled")
-                        .changed();
+                    let shd_changed = ui.checkbox(&mut next_shadows, "Shadows Enabled").changed();
 
                     if pos_changed || col_changed || int_changed || shd_changed {
                         next_color[0] = next_color[0].clamp(0.0, 1.0);
