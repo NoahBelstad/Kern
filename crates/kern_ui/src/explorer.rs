@@ -60,21 +60,17 @@ pub(crate) fn draw_explorer_panel(
                 response.context_menu(|ui| {
                     ui.menu_button("Add Child", |ui| {
                         if ui.button("Folder").clicked() {
-                            *explorer_action = Some(ExplorerAction::AddFolder {
-                                parent_id: item.id,
-                            });
+                            *explorer_action =
+                                Some(ExplorerAction::AddFolder { parent_id: item.id });
                             ui.close_menu();
                         }
                         if ui.button("Part").clicked() {
-                            *explorer_action = Some(ExplorerAction::AddPart {
-                                parent_id: item.id,
-                            });
+                            *explorer_action = Some(ExplorerAction::AddPart { parent_id: item.id });
                             ui.close_menu();
                         }
                         if ui.button("Light").clicked() {
-                            *explorer_action = Some(ExplorerAction::AddLight {
-                                parent_id: item.id,
-                            });
+                            *explorer_action =
+                                Some(ExplorerAction::AddLight { parent_id: item.id });
                             ui.close_menu();
                         }
                     });

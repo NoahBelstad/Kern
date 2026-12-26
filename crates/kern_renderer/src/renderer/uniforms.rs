@@ -98,12 +98,7 @@ impl InstanceRaw {
 }
 
 pub(crate) fn cube_face_matrices(light_pos: Vec3) -> [Mat4; 6] {
-    let proj = Mat4::perspective_rh(
-        std::f32::consts::FRAC_PI_2,
-        1.0,
-        SHADOW_NEAR,
-        SHADOW_FAR,
-    );
+    let proj = Mat4::perspective_rh(std::f32::consts::FRAC_PI_2, 1.0, SHADOW_NEAR, SHADOW_FAR);
 
     let faces: [(Vec3, Vec3); 6] = [
         (Vec3::X, Vec3::NEG_Y),

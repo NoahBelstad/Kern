@@ -141,7 +141,10 @@ mod tests {
 
     #[test]
     fn compute_viewport_px_applies_dpi_and_floors_at_one() {
-        assert_eq!(compute_viewport_px(egui::vec2(800.0, 600.0), 1.5), [1200, 900]);
+        assert_eq!(
+            compute_viewport_px(egui::vec2(800.0, 600.0), 1.5),
+            [1200, 900]
+        );
         assert_eq!(compute_viewport_px(egui::vec2(0.0, 0.0), 1.5), [1, 1]);
     }
 }

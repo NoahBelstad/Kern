@@ -256,11 +256,7 @@ impl EditorApp {
                         ..
                     } = &mut node.kind
                     {
-                        *s = Vec3::new(
-                            size[0].max(0.01),
-                            size[1].max(0.01),
-                            size[2].max(0.01),
-                        );
+                        *s = Vec3::new(size[0].max(0.01), size[1].max(0.01), size[2].max(0.01));
                         *p = Vec3::from_array(position);
                         *r = Quat::from_euler(
                             glam::EulerRot::XYZ,
@@ -526,7 +522,10 @@ mod tests {
         let ws_id = app.scene_tree.workspace_id.0;
 
         app.apply_explorer_action(ExplorerAction::AddPart { parent_id: ws_id });
-        let selected_id = app.scene_tree.selected.expect("new part should be selected");
+        let selected_id = app
+            .scene_tree
+            .selected
+            .expect("new part should be selected");
         assert!(app.scene_tree.get(selected_id).is_some());
 
         app.apply_explorer_action(ExplorerAction::Delete(selected_id.0));

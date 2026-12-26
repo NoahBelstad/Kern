@@ -159,44 +159,136 @@ fn build_box_data(width: f32, height: f32, depth: f32) -> (Vec<Vertex>, Vec<u16>
 
     let vertices = vec![
         // Front (+Z)
-        Vertex { position: [-hx,  hy,  hz], tex_coords: [0.0, 0.0], normal: [0.0, 0.0, 1.0] },
-        Vertex { position: [-hx, -hy,  hz], tex_coords: [0.0, 1.0], normal: [0.0, 0.0, 1.0] },
-        Vertex { position: [ hx, -hy,  hz], tex_coords: [1.0, 1.0], normal: [0.0, 0.0, 1.0] },
-        Vertex { position: [ hx,  hy,  hz], tex_coords: [1.0, 0.0], normal: [0.0, 0.0, 1.0] },
+        Vertex {
+            position: [-hx, hy, hz],
+            tex_coords: [0.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+        },
+        Vertex {
+            position: [-hx, -hy, hz],
+            tex_coords: [0.0, 1.0],
+            normal: [0.0, 0.0, 1.0],
+        },
+        Vertex {
+            position: [hx, -hy, hz],
+            tex_coords: [1.0, 1.0],
+            normal: [0.0, 0.0, 1.0],
+        },
+        Vertex {
+            position: [hx, hy, hz],
+            tex_coords: [1.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+        },
         // Back (-Z)
-        Vertex { position: [ hx,  hy, -hz], tex_coords: [0.0, 0.0], normal: [0.0, 0.0, -1.0] },
-        Vertex { position: [ hx, -hy, -hz], tex_coords: [0.0, 1.0], normal: [0.0, 0.0, -1.0] },
-        Vertex { position: [-hx, -hy, -hz], tex_coords: [1.0, 1.0], normal: [0.0, 0.0, -1.0] },
-        Vertex { position: [-hx,  hy, -hz], tex_coords: [1.0, 0.0], normal: [0.0, 0.0, -1.0] },
+        Vertex {
+            position: [hx, hy, -hz],
+            tex_coords: [0.0, 0.0],
+            normal: [0.0, 0.0, -1.0],
+        },
+        Vertex {
+            position: [hx, -hy, -hz],
+            tex_coords: [0.0, 1.0],
+            normal: [0.0, 0.0, -1.0],
+        },
+        Vertex {
+            position: [-hx, -hy, -hz],
+            tex_coords: [1.0, 1.0],
+            normal: [0.0, 0.0, -1.0],
+        },
+        Vertex {
+            position: [-hx, hy, -hz],
+            tex_coords: [1.0, 0.0],
+            normal: [0.0, 0.0, -1.0],
+        },
         // Top (+Y)
-        Vertex { position: [-hx,  hy, -hz], tex_coords: [0.0, 0.0], normal: [0.0, 1.0, 0.0] },
-        Vertex { position: [-hx,  hy,  hz], tex_coords: [0.0, 1.0], normal: [0.0, 1.0, 0.0] },
-        Vertex { position: [ hx,  hy,  hz], tex_coords: [1.0, 1.0], normal: [0.0, 1.0, 0.0] },
-        Vertex { position: [ hx,  hy, -hz], tex_coords: [1.0, 0.0], normal: [0.0, 1.0, 0.0] },
+        Vertex {
+            position: [-hx, hy, -hz],
+            tex_coords: [0.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+        },
+        Vertex {
+            position: [-hx, hy, hz],
+            tex_coords: [0.0, 1.0],
+            normal: [0.0, 1.0, 0.0],
+        },
+        Vertex {
+            position: [hx, hy, hz],
+            tex_coords: [1.0, 1.0],
+            normal: [0.0, 1.0, 0.0],
+        },
+        Vertex {
+            position: [hx, hy, -hz],
+            tex_coords: [1.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+        },
         // Bottom (-Y)
-        Vertex { position: [-hx, -hy,  hz], tex_coords: [0.0, 0.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [-hx, -hy, -hz], tex_coords: [0.0, 1.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [ hx, -hy, -hz], tex_coords: [1.0, 1.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [ hx, -hy,  hz], tex_coords: [1.0, 0.0], normal: [0.0, -1.0, 0.0] },
+        Vertex {
+            position: [-hx, -hy, hz],
+            tex_coords: [0.0, 0.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [-hx, -hy, -hz],
+            tex_coords: [0.0, 1.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [hx, -hy, -hz],
+            tex_coords: [1.0, 1.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [hx, -hy, hz],
+            tex_coords: [1.0, 0.0],
+            normal: [0.0, -1.0, 0.0],
+        },
         // Right (+X)
-        Vertex { position: [ hx,  hy,  hz], tex_coords: [0.0, 0.0], normal: [1.0, 0.0, 0.0] },
-        Vertex { position: [ hx, -hy,  hz], tex_coords: [0.0, 1.0], normal: [1.0, 0.0, 0.0] },
-        Vertex { position: [ hx, -hy, -hz], tex_coords: [1.0, 1.0], normal: [1.0, 0.0, 0.0] },
-        Vertex { position: [ hx,  hy, -hz], tex_coords: [1.0, 0.0], normal: [1.0, 0.0, 0.0] },
+        Vertex {
+            position: [hx, hy, hz],
+            tex_coords: [0.0, 0.0],
+            normal: [1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [hx, -hy, hz],
+            tex_coords: [0.0, 1.0],
+            normal: [1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [hx, -hy, -hz],
+            tex_coords: [1.0, 1.0],
+            normal: [1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [hx, hy, -hz],
+            tex_coords: [1.0, 0.0],
+            normal: [1.0, 0.0, 0.0],
+        },
         // Left (-X)
-        Vertex { position: [-hx,  hy, -hz], tex_coords: [0.0, 0.0], normal: [-1.0, 0.0, 0.0] },
-        Vertex { position: [-hx, -hy, -hz], tex_coords: [0.0, 1.0], normal: [-1.0, 0.0, 0.0] },
-        Vertex { position: [-hx, -hy,  hz], tex_coords: [1.0, 1.0], normal: [-1.0, 0.0, 0.0] },
-        Vertex { position: [-hx,  hy,  hz], tex_coords: [1.0, 0.0], normal: [-1.0, 0.0, 0.0] },
+        Vertex {
+            position: [-hx, hy, -hz],
+            tex_coords: [0.0, 0.0],
+            normal: [-1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [-hx, -hy, -hz],
+            tex_coords: [0.0, 1.0],
+            normal: [-1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [-hx, -hy, hz],
+            tex_coords: [1.0, 1.0],
+            normal: [-1.0, 0.0, 0.0],
+        },
+        Vertex {
+            position: [-hx, hy, hz],
+            tex_coords: [1.0, 0.0],
+            normal: [-1.0, 0.0, 0.0],
+        },
     ];
 
     let indices = vec![
-        0, 1, 2, 0, 2, 3,
-        4, 5, 6, 4, 6, 7,
-        8, 9, 10, 8, 10, 11,
-        12, 13, 14, 12, 14, 15,
-        16, 17, 18, 16, 18, 19,
-        20, 21, 22, 20, 22, 23,
+        0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11, 12, 13, 14, 12, 14, 15, 16, 17,
+        18, 16, 18, 19, 20, 21, 22, 20, 22, 23,
     ];
 
     (vertices, indices)
@@ -205,17 +297,33 @@ fn build_box_data(width: f32, height: f32, depth: f32) -> (Vec<Vertex>, Vec<u16>
 fn build_pyramid_data() -> (Vec<Vertex>, Vec<u16>) {
     let apex = Vec3::new(0.0, 0.5, 0.0);
     let corners = [
-        Vec3::new(-0.5, -0.5,  0.5),
-        Vec3::new( 0.5, -0.5,  0.5),
-        Vec3::new( 0.5, -0.5, -0.5),
+        Vec3::new(-0.5, -0.5, 0.5),
+        Vec3::new(0.5, -0.5, 0.5),
+        Vec3::new(0.5, -0.5, -0.5),
         Vec3::new(-0.5, -0.5, -0.5),
     ];
 
     let mut vertices = vec![
-        Vertex { position: [-0.5, -0.5, -0.5], tex_coords: [0.0, 0.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [-0.5, -0.5,  0.5], tex_coords: [0.0, 1.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [ 0.5, -0.5,  0.5], tex_coords: [1.0, 1.0], normal: [0.0, -1.0, 0.0] },
-        Vertex { position: [ 0.5, -0.5, -0.5], tex_coords: [1.0, 0.0], normal: [0.0, -1.0, 0.0] },
+        Vertex {
+            position: [-0.5, -0.5, -0.5],
+            tex_coords: [0.0, 0.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [-0.5, -0.5, 0.5],
+            tex_coords: [0.0, 1.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [0.5, -0.5, 0.5],
+            tex_coords: [1.0, 1.0],
+            normal: [0.0, -1.0, 0.0],
+        },
+        Vertex {
+            position: [0.5, -0.5, -0.5],
+            tex_coords: [1.0, 0.0],
+            normal: [0.0, -1.0, 0.0],
+        },
     ];
     let mut indices = vec![0, 1, 2, 0, 2, 3];
 
