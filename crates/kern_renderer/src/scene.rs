@@ -88,6 +88,7 @@ pub struct Scene {
     pub camera: Camera,
     pub light: Option<Light>,
     pub objects: Vec<MeshObject>,
+    pub overlay_objects: Vec<MeshObject>,
 }
 
 impl Scene {
@@ -102,6 +103,21 @@ impl Scene {
     pub fn add_mesh(&mut self, mesh: Mesh, texture: TextureSource, transform: Transform) -> usize {
         let id = self.objects.len();
         self.objects.push(MeshObject {
+            mesh,
+            texture,
+            transform,
+        });
+        id
+    }
+
+    pub fn add_overlay_mesh(
+        &mut self,
+        mesh: Mesh,
+        texture: TextureSource,
+        transform: Transform,
+    ) -> usize {
+        let id = self.overlay_objects.len();
+        self.overlay_objects.push(MeshObject {
             mesh,
             texture,
             transform,
@@ -132,6 +148,7 @@ mod tests {
         let mut scene = Scene::new();
         assert!(scene.light.is_none());
         assert!(scene.objects.is_empty());
+        assert!(scene.overlay_objects.is_empty());
 
         scene.set_light(Light::default());
         assert!(scene.light.is_some());

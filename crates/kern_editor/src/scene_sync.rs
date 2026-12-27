@@ -58,6 +58,7 @@ pub fn sync_tree_and_gizmo_to_renderer_scene(
     scene: &mut Scene,
 ) {
     sync_tree_to_renderer_scene(tree, scene);
+    scene.overlay_objects.clear();
 
     let Some(selected_id) = tree.selected else {
         return;
@@ -80,7 +81,7 @@ pub fn sync_tree_and_gizmo_to_renderer_scene(
 
     for (axis, shaft_pos, rot, scale) in gizmo.axis_transforms(camera, pos) {
         let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
-        scene.add_mesh(
+        scene.add_overlay_mesh(
             Cube::mesh(),
             tex,
             Transform {
@@ -94,7 +95,7 @@ pub fn sync_tree_and_gizmo_to_renderer_scene(
     let tip_mesh = arrow_tip_mesh();
     for (axis, tip_pos, rot, scale) in gizmo.tip_transforms(camera, pos) {
         let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
-        scene.add_mesh(
+        scene.add_overlay_mesh(
             tip_mesh.clone(),
             tex,
             Transform {

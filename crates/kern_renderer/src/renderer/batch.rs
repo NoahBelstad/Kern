@@ -1,6 +1,6 @@
 use crate::mesh::Mesh;
 use crate::renderer::uniforms::InstanceRaw;
-use crate::scene::Scene;
+use crate::scene::{MeshObject, Scene};
 use crate::texture::TextureCache;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
@@ -38,15 +38,16 @@ pub(crate) fn upload_mesh(device: &wgpu::Device, mesh: &Mesh) -> GpuMesh {
     }
 }
 
-pub(crate) fn build_batches(
+fn build_batches_from_slice(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     texture_cache: &mut TextureCache,
-    scene: &Scene,
+    objects: &[MeshObject],
+    label: &'static str,
 ) -> Vec<DrawBatch> {
     let mut batches = Vec::new();
 
-    for obj in &scene.objects {
+    for obj in objects {
         if obj.mesh.vertices.is_empty() || obj.mesh.indices.is_empty() {
             continue;
         }
@@ -56,7 +57,7 @@ pub(crate) fn build_batches(
         let instance = InstanceRaw::from_matrix(obj.transform.to_matrix());
 
         let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Object Instance Buffer"),
+            label: Some(label),
             contents: bytemuck::cast_slice(&[instance]),
             usage: wgpu::BufferUsages::VERTEX,
         });
@@ -72,10 +73,32 @@ pub(crate) fn build_batches(
     batches
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn gpu_mesh_struct_holds_expected_fields() {
-        assert_eq!(std::mem::size_of::<u32>(), 4);
-    }
+pub(crate) fn build_batches(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture_cache: &mut TextureCache,
+    scene: &Scene,
+) -> Vec<DrawBatch> {
+    build_batches_from_slice(
+        device,
+        queue,
+        texture_cache,
+        &scene.objects,
+        "Object Instance Buffer",
+    )
+}
+
+pub(crate) fn build_overlay_batches(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture_cache: &mut TextureCache,
+    scene: &Scene,
+) -> Vec<DrawBatch> {
+    build_batches_from_slice(
+        device,
+        queue,
+        texture_cache,
+        &scene.overlay_objects,
+        "Overlay Instance Buffer",
+    )
 }

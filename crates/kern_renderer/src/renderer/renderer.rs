@@ -5,7 +5,7 @@ mod uniforms;
 use crate::mesh::Vertex;
 use crate::scene::Scene;
 use crate::texture::TextureCache;
-use batch::build_batches;
+use batch::{build_batches, build_overlay_batches};
 use glam::Mat4;
 use shadow::ShadowSystem;
 use uniforms::{CameraUniform, InstanceRaw, LightUniform};
@@ -38,6 +38,9 @@ fn build_scene_pipeline(
     camera_bind_group_layout: &wgpu::BindGroupLayout,
     light_bind_group_layout: &wgpu::BindGroupLayout,
     color_format: wgpu::TextureFormat,
+    depth_compare: wgpu::CompareFunction,
+    depth_write_enabled: bool,
+    label: &'static str,
 ) -> wgpu::RenderPipeline {
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("scene_pipeline_layout"),
@@ -50,7 +53,7 @@ fn build_scene_pipeline(
     });
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("scene_lit_instanced_pipeline"),
+        label: Some(label),
         layout: Some(&pipeline_layout),
         vertex: wgpu::VertexState {
             module: shader,
@@ -76,8 +79,8 @@ fn build_scene_pipeline(
         },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
-            depth_write_enabled: true,
-            depth_compare: wgpu::CompareFunction::Less,
+            depth_write_enabled,
+            depth_compare,
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
@@ -89,6 +92,7 @@ fn build_scene_pipeline(
 
 pub struct Renderer {
     pipeline: wgpu::RenderPipeline,
+    overlay_pipeline: wgpu::RenderPipeline,
     shadows: ShadowSystem,
     texture_cache: TextureCache,
     camera_buffer: wgpu::Buffer,
@@ -169,10 +173,26 @@ impl Renderer {
             &camera_bind_group_layout,
             &shadows.light_bind_group_layout,
             color_format,
+            wgpu::CompareFunction::Less,
+            true,
+            "scene_lit_instanced_pipeline",
+        );
+
+        let overlay_pipeline = build_scene_pipeline(
+            device,
+            &shader,
+            texture_layout,
+            &camera_bind_group_layout,
+            &shadows.light_bind_group_layout,
+            color_format,
+            wgpu::CompareFunction::Always,
+            false,
+            "scene_overlay_always_on_top_pipeline",
         );
 
         Self {
             pipeline,
+            overlay_pipeline,
             shadows,
             texture_cache,
             camera_buffer,
@@ -220,7 +240,12 @@ impl Renderer {
         );
 
         let batches = build_batches(device, queue, &mut self.texture_cache, scene);
+        let overlay_batches = build_overlay_batches(device, queue, &mut self.texture_cache, scene);
+
         let has_geometry = batches
+            .iter()
+            .any(|b| b.instance_count > 0 && b.gpu_mesh.num_indices > 0);
+        let has_overlay = overlay_batches
             .iter()
             .any(|b| b.instance_count > 0 && b.gpu_mesh.num_indices > 0);
 
@@ -277,6 +302,26 @@ impl Renderer {
                 pass.set_bind_group(2, &self.shadows.main_light_bind_group, &[]);
 
                 for batch in &batches {
+                    if batch.instance_count == 0 || batch.gpu_mesh.num_indices == 0 {
+                        continue;
+                    }
+                    pass.set_bind_group(0, &batch.texture_bind_group, &[]);
+                    pass.set_vertex_buffer(0, batch.gpu_mesh.vertex_buffer.slice(..));
+                    pass.set_vertex_buffer(1, batch.instance_buffer.slice(..));
+                    pass.set_index_buffer(
+                        batch.gpu_mesh.index_buffer.slice(..),
+                        wgpu::IndexFormat::Uint16,
+                    );
+                    pass.draw_indexed(0..batch.gpu_mesh.num_indices, 0, 0..batch.instance_count);
+                }
+            }
+
+            if has_overlay {
+                pass.set_pipeline(&self.overlay_pipeline);
+                pass.set_bind_group(1, &self.camera_bind_group, &[]);
+                pass.set_bind_group(2, &self.shadows.main_light_bind_group, &[]);
+
+                for batch in &overlay_batches {
                     if batch.instance_count == 0 || batch.gpu_mesh.num_indices == 0 {
                         continue;
                     }
