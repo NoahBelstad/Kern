@@ -345,3 +345,77 @@ fn ray_to_point_distance(ray: Ray, pt: Vec3) -> f32 {
     let closest = ray.origin + ray.dir * proj;
     (pt - closest).length()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_camera() -> Camera {
+        Camera {
+            eye: Vec3::new(10.0, 10.0, 10.0),
+            target: Vec3::ZERO,
+            up: Vec3::Y,
+            fovy_deg: 45.0,
+            znear: 0.1,
+            zfar: 200.0,
+        }
+    }
+
+    #[test]
+    fn arrow_tip_mesh_has_valid_vertices_and_indices() {
+        let mesh = arrow_tip_mesh();
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.indices.is_empty());
+        assert_eq!(mesh.indices.len() % 3, 0);
+
+        let max_idx = mesh.vertices.len() as u16;
+        for &idx in &mesh.indices {
+            assert!(idx < max_idx);
+        }
+    }
+
+    #[test]
+    fn pick_axis_hits_x_axis_and_misses_distant_ray() {
+        let cam = test_camera();
+        let origin = Vec3::ZERO;
+        let gizmo = MovementGizmo::default();
+
+        let hit_ray = Ray {
+            origin: Vec3::new(0.5, 0.0, 5.0),
+            dir: -Vec3::Z,
+        };
+        assert_eq!(gizmo.pick_axis(hit_ray, &cam, origin), Some(GizmoAxis::X));
+
+        let miss_ray = Ray {
+            origin: Vec3::new(50.0, 50.0, 50.0),
+            dir: Vec3::X,
+        };
+        assert_eq!(gizmo.pick_axis(miss_ray, &cam, origin), None);
+    }
+
+    #[test]
+    fn drag_constrains_motion_to_picked_axis() {
+        let cam = test_camera();
+        let origin = Vec3::ZERO;
+        let mut gizmo = MovementGizmo::default();
+
+        let start_ray = Ray {
+            origin: Vec3::new(0.5, 0.0, 5.0),
+            dir: -Vec3::Z,
+        };
+        assert!(gizmo.begin_drag(start_ray, &cam, origin));
+        assert!(gizmo.is_dragging());
+
+        let move_ray = Ray {
+            origin: Vec3::new(2.0, 1.5, 4.0),
+            dir: -Vec3::Z,
+        };
+        let pos = gizmo.update_drag(move_ray).expect("should compute dragged pos");
+        assert!((pos.x - 2.0).abs() < 1e-4);
+        assert_eq!(pos.y, 0.0);
+        assert_eq!(pos.z, 0.0);
+
+        gizmo.end_drag();
+        assert!(!gizmo.is_dragging());
+    }
+}

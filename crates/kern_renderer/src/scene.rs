@@ -175,4 +175,17 @@ mod tests {
             Vec3::new(3.0, 4.0, 5.0)
         );
     }
+
+    #[test]
+    fn scene_adds_overlay_meshes_separately_from_scene_objects() {
+        let mut scene = Scene::new();
+        let overlay_id = scene.add_overlay_mesh(
+            Mesh::cube(),
+            TextureSource::solid_rgba([255, 0, 0, 255]),
+            Transform::default(),
+        );
+        assert_eq!(overlay_id, 0);
+        assert!(scene.objects.is_empty());
+        assert_eq!(scene.overlay_objects.len(), 1);
+    }
 }
