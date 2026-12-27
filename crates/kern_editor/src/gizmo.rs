@@ -798,4 +798,45 @@ mod tests {
         let new_rot = gizmo.update_rotate_drag(rot_move).unwrap();
         assert!(new_rot.angle_between(Quat::IDENTITY) > 1.0);
     }
+
+    #[test]
+    fn rotate_ring_transforms_place_three_rings_at_origin() {
+        let cam = test_camera();
+        let origin = Vec3::new(2.0, 3.0, -1.0);
+        let gizmo = ObjectGizmo {
+            mode: GizmoMode::Rotate,
+            ..Default::default()
+        };
+
+        let rings = gizmo.rotate_ring_transforms(&cam, origin);
+        let expected_radius = ObjectGizmo::rotate_ring_radius(&cam, origin);
+
+        assert_eq!(rings.len(), 3);
+        for (axis, pos, rot, scale) in rings {
+            assert_eq!(pos, origin);
+            assert_eq!(scale, Vec3::splat(expected_radius));
+            assert_eq!(rot, axis.ring_rotation());
+        }
+    }
+
+    #[test]
+    fn set_mode_clears_hover_and_drag_state() {
+        let cam = test_camera();
+        let mut gizmo = ObjectGizmo {
+            mode: GizmoMode::Move,
+            ..Default::default()
+        };
+
+        let ray = Ray {
+            origin: Vec3::new(0.5, 0.0, 5.0),
+            dir: -Vec3::Z,
+        };
+        assert!(gizmo.begin_move_drag(ray, &cam, Vec3::ZERO));
+        assert!(gizmo.is_dragging());
+
+        gizmo.set_mode(GizmoMode::Select);
+        assert_eq!(gizmo.mode, GizmoMode::Select);
+        assert!(!gizmo.is_dragging());
+        assert_eq!(gizmo.hovered, None);
+    }
 }
