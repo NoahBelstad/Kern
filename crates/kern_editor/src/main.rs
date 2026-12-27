@@ -1021,7 +1021,7 @@ mod tests {
         app.set_selected_position(Vec3::new(0.25, 1.8, 1.0), false);
         assert_eq!(app.selected_position(), Some(Vec3::new(0.25, 2.0, 1.0)));
     }
-
+    
     #[test]
     fn click_to_select_picks_closest_part_and_clears_on_miss_in_select_mode() {
         let mut app = EditorApp::default();
@@ -1037,7 +1037,7 @@ mod tests {
                 Quat::IDENTITY,
             )
             .unwrap();
-        let far_part = app
+        let _far_part = app
             .scene_tree
             .add_part(
                 Some(ws_id),
@@ -1047,11 +1047,11 @@ mod tests {
                 Quat::IDENTITY,
             )
             .unwrap();
-        let _ = far_part;
 
         app.gizmo.set_mode(GizmoMode::Select);
+        // Start at z = 2.0 so it clears the default Part at z in [-1.0, 1.0]
         let hit_ray = Ray {
-            origin: Vec3::new(0.0, 0.0, 0.0),
+            origin: Vec3::new(0.0, 0.0, 2.0),
             dir: Vec3::Z,
         };
         app.handle_viewport_click(hit_ray);
