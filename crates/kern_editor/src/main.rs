@@ -5,8 +5,8 @@ mod scene_tree;
 
 use camera_controller::StudioCameraController;
 use gizmo::{GizmoMode, ObjectGizmo, Ray, MIN_PART_SIZE};
-use glam::{Quat, Vec3};
-use kern_renderer::{Camera, Renderer, Scene};
+use glam::{Mat4, Quat, Vec3};
+use kern_renderer::{Camera, Renderer, Scene, Transform};
 use kern_ui::{
     EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, GizmoMode as UiGizmoMode, InspectorEdit,
     InspectorKindData, InspectorSelection, SnapSettings, ToolbarAction, VIEWPORT_FORMAT,
@@ -78,6 +78,55 @@ fn snap_changed_quat_euler(old_q: Quat, new_q: Quat, step_deg: f32) -> Quat {
     Quat::from_euler(glam::EulerRot::XYZ, sx, sy, sz).normalize()
 }
 
+/// Slab ray-AABB intersection in local space (`box_min`, `box_max`).
+/// Returns distance `t >= 0.0` along `ray` if hit.
+fn ray_aabb_hit(ray: Ray, box_min: Vec3, box_max: Vec3) -> Option<f32> {
+    let mut tmin = 0.0_f32;
+    let mut tmax = f32::INFINITY;
+
+    for axis in 0..3 {
+        let origin_c = ray.origin[axis];
+        let dir_c = ray.dir[axis];
+        let min_c = box_min[axis];
+        let max_c = box_max[axis];
+
+        if dir_c.abs() < 1e-6 {
+            if origin_c < min_c || origin_c > max_c {
+                return None;
+            }
+        } else {
+            let inv_d = 1.0 / dir_c;
+            let mut t1 = (min_c - origin_c) * inv_d;
+            let mut t2 = (max_c - origin_c) * inv_d;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+
+    Some(tmin)
+}
+
+/// Ray vs oriented box (OBB) intersection.
+fn ray_obb_hit(ray: Ray, center: Vec3, rotation: Quat, size: Vec3) -> Option<f32> {
+    let rot = rotation.normalize();
+    let inv_rot = rot.inverse();
+    let local_ray = Ray {
+        origin: inv_rot * (ray.origin - center),
+        dir: (inv_rot * ray.dir).normalize_or_zero(),
+    };
+    if local_ray.dir.length_squared() <= 1e-6 {
+        return None;
+    }
+    let half = size * 0.5;
+    ray_aabb_hit(local_ray, -half, half)
+}
+
 struct EditorApp {
     pub scene: Scene,
     pub scene_tree: SceneTree,
@@ -147,6 +196,74 @@ impl EditorApp {
             &self.gizmo,
             &mut self.scene,
         );
+    }
+
+    fn pick_part_node(&self, ray: Ray) -> Option<NodeId> {
+        let mut best: Option<(NodeId, f32)> = None;
+        for &root_id in self.scene_tree.roots() {
+            self.pick_part_recursive(root_id, Mat4::IDENTITY, ray, &mut best);
+        }
+        best.map(|(id, _)| id)
+    }
+
+    fn pick_part_recursive(
+        &self,
+        node_id: NodeId,
+        parent_world: Mat4,
+        ray: Ray,
+        best: &mut Option<(NodeId, f32)>,
+    ) {
+        let Some(node) = self.scene_tree.get(node_id) else {
+            return;
+        };
+
+        let next_parent_world = match node.kind {
+            InstanceKind::Folder | InstanceKind::Light { .. } => parent_world,
+            InstanceKind::Part {
+                size,
+                position,
+                rotation,
+                ..
+            } => {
+                let local_transform = Transform {
+                    position,
+                    rotation,
+                    scale: size,
+                };
+                let world_matrix = parent_world * local_transform.to_matrix();
+                let (world_scale, world_rot, world_pos) =
+                    world_matrix.to_scale_rotation_translation();
+
+                if let Some(dist) = ray_obb_hit(ray, world_pos, world_rot, world_scale) {
+                    let is_closer = best.map(|(_, d)| dist < d).unwrap_or(true);
+                    if is_closer {
+                        *best = Some((node_id, dist));
+                    }
+                }
+
+                Mat4::from_translation(world_pos) * Mat4::from_quat(world_rot)
+            }
+        };
+
+        for &child_id in &node.children {
+            self.pick_part_recursive(child_id, next_parent_world, ray, best);
+        }
+    }
+
+    fn handle_viewport_click(&mut self, ray: Ray) {
+        let hit = self.pick_part_node(ray);
+        match self.gizmo.mode {
+            GizmoMode::Select => {
+                // In Select mode, clicking empty space clears selection.
+                self.scene_tree.selected = hit;
+            }
+            GizmoMode::Move | GizmoMode::Scale | GizmoMode::Rotate => {
+                // In transform modes, clicking a part selects it (leaving selection if empty).
+                if let Some(id) = hit {
+                    self.scene_tree.selected = Some(id);
+                }
+            }
+        }
     }
 
     pub fn selected_position(&self) -> Option<Vec3> {
@@ -608,8 +725,11 @@ impl WindowHost for EditorHost {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let mut started_gizmo_drag = false;
+                let mut click_ray: Option<Ray> = None;
+
                 if *button == MouseButton::Left && *state == ElementState::Pressed && hovered {
                     if let Some(ray) = self.current_ray() {
+                        click_ray = Some(ray);
                         match self.app.gizmo.mode {
                             GizmoMode::Select => {}
                             GizmoMode::Move => {
@@ -642,10 +762,16 @@ impl WindowHost for EditorHost {
                                 }
                             }
                         }
+
+                        if !started_gizmo_drag {
+                            self.app.handle_viewport_click(ray);
+                        }
                     }
                 }
+
                 if *button == MouseButton::Left && *state == ElementState::Released {
                     self.app.gizmo.end_drag();
+                    let _ = click_ray;
                 }
 
                 if *button == MouseButton::Right {
@@ -892,8 +1018,50 @@ mod tests {
             .unwrap();
         app.scene_tree.selected = Some(part_id);
 
-        // Move vertical (Y) axis; X stays at 0.25
         app.set_selected_position(Vec3::new(0.25, 1.8, 1.0), false);
         assert_eq!(app.selected_position(), Some(Vec3::new(0.25, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn click_to_select_picks_closest_part_and_clears_on_miss_in_select_mode() {
+        let mut app = EditorApp::default();
+        let ws_id = app.scene_tree.workspace_id;
+
+        let near_part = app
+            .scene_tree
+            .add_part(
+                Some(ws_id),
+                "Near",
+                Vec3::splat(2.0),
+                Vec3::new(0.0, 0.0, 5.0),
+                Quat::IDENTITY,
+            )
+            .unwrap();
+        let _far_part = app
+            .scene_tree
+            .add_part(
+                Some(ws_id),
+                "Far",
+                Vec3::splat(2.0),
+                Vec3::new(0.0, 0.0, 15.0),
+                Quat::IDENTITY,
+            )
+            .unwrap();
+
+        app.gizmo.set_mode(GizmoMode::Select);
+        // Start at z = 2.0 so it clears the default Part at z in [-1.0, 1.0]
+        let hit_ray = Ray {
+            origin: Vec3::new(0.0, 0.0, 2.0),
+            dir: Vec3::Z,
+        };
+        app.handle_viewport_click(hit_ray);
+        assert_eq!(app.scene_tree.selected, Some(near_part));
+
+        let miss_ray = Ray {
+            origin: Vec3::new(0.0, 50.0, 0.0),
+            dir: Vec3::Z,
+        };
+        app.handle_viewport_click(miss_ray);
+        assert_eq!(app.scene_tree.selected, None);
     }
 }
