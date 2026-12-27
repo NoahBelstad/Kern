@@ -1,44 +1,60 @@
 # Kern
 
-Kern is a simple, early-stage game engine written in Rust.
+**Kern** is a simple yet powerfull, early-stage game engine written in Rust.
 
-It is designed to be easy to learn while remaining powerful for developers. Kern aims to keep its foundation clear and approachable, without sacrificing the flexibility needed to build real projects and grow into a capable engine.
+Designed to be easy to learn without sacrificing capability, Kern aims to provide a clear, approachable foundation that remains flexible enough to support real projects as the engine grows.
 
-This project is under active early development, so expect the basics to evolve.
+> **Status:** Kern is in active early development. APIs, architecture, and core workflows are subject to change as the foundation evolves.
 
 ## Getting Started
 
-Install Rust and Cargo, then clone the repository:
+### Prerequisites
 
-```bash
-git clone https://github.com/NoahBelstad/Kern.git
-cd Kern
-```
+Ensure you have [Rust and Cargo](https://rustup.rs/) installed on your system.
 
-Run the editor:
+### Running the Editor
 
-```bash
-cargo run --package kern_editor
-```
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/NoahBelstad/Kern.git
+   cd Kern
+   ```
+
+2. Run the editor:
+
+   ```bash
+   cargo run --package kern_editor
+   ```
+
+## Workspace Structure
+
+Kern is organized as a Cargo workspace split into focused crates:
+
+| Crate | Description |
+| :--- | :--- |
+| `kern_editor` | The main editor application. |
+| `kern_renderer` | Rendering support and graphics pipeline. |
+| `kern_ui` | User interface components for the editor. |
+| `kern_window` | Window management and graphics context setup. |
 
 ## Development
 
-Kern uses a Cargo workspace.
+To verify that all workspace targets compile and pass unit tests:
 
 ```bash
 cargo check --all-targets
 cargo test
 ```
 
-The workspace is organized around the engine components used by the editor:
+## Contributing
 
-- `kern_editor` - the editor application
-- `kern_renderer` - rendering support
-- `kern_ui` - editor interface
-- `kern_window` - window and graphics setup
+Contributions are welcome! Because Kern is still in early development, please read our [Contributing Guide](CONTRIBUTING.md) before opening a pull request or proposing new features.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
 
-This README was partially written with AI assistance, and the information has been verified by a human.
+---
+
+*Note: This README was prepared with AI assistance and has been reviewed and verified by a project maintainer.*
