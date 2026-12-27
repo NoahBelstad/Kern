@@ -91,7 +91,13 @@ impl EditorUi {
         let active_category = self.active_category;
 
         let full_output = self.ctx.run(raw_input, |ctx| {
-            draw_top_toolbar(ctx, active_category, active_gizmo, snap, &mut toolbar_action);
+            draw_top_toolbar(
+                ctx,
+                active_category,
+                active_gizmo,
+                snap,
+                &mut toolbar_action,
+            );
             draw_inspector_panel(ctx, selection, &mut inspector_edit);
             draw_explorer_panel(ctx, explorer_items, &mut explorer_action);
             draw_viewport_panel(

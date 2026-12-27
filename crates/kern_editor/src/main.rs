@@ -8,9 +8,8 @@ use gizmo::{GizmoMode, ObjectGizmo, Ray, MIN_PART_SIZE};
 use glam::{Quat, Vec3};
 use kern_renderer::{Camera, Renderer, Scene};
 use kern_ui::{
-    EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, GizmoMode as UiGizmoMode,
-    InspectorEdit, InspectorKindData, InspectorSelection, SnapSettings, ToolbarAction,
-    VIEWPORT_FORMAT,
+    EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, GizmoMode as UiGizmoMode, InspectorEdit,
+    InspectorKindData, InspectorSelection, SnapSettings, ToolbarAction, VIEWPORT_FORMAT,
 };
 use kern_window::{run_window, GraphicsContext, WindowConfig, WindowHost};
 use scene_sync::sync_tree_and_gizmo_to_renderer_scene;

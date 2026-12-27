@@ -49,10 +49,14 @@ fn draw_snap_icon(ui: &mut egui::Ui, kind: u8) {
     match kind {
         // Move: 4-way cross arrows
         0 => {
-            ui.painter()
-                .line_segment([egui::pos2(c.x - 5.0, c.y), egui::pos2(c.x + 5.0, c.y)], stroke);
-            ui.painter()
-                .line_segment([egui::pos2(c.x, c.y - 5.0), egui::pos2(c.x, c.y + 5.0)], stroke);
+            ui.painter().line_segment(
+                [egui::pos2(c.x - 5.0, c.y), egui::pos2(c.x + 5.0, c.y)],
+                stroke,
+            );
+            ui.painter().line_segment(
+                [egui::pos2(c.x, c.y - 5.0), egui::pos2(c.x, c.y + 5.0)],
+                stroke,
+            );
             ui.painter().line_segment(
                 [egui::pos2(c.x - 3.0, c.y - 2.0), egui::pos2(c.x - 5.0, c.y)],
                 stroke,
@@ -102,11 +106,17 @@ fn draw_snap_icon(ui: &mut egui::Ui, kind: u8) {
             ui.painter()
                 .circle_filled(c, 1.3_f32, ui.visuals().text_color());
             ui.painter().line_segment(
-                [egui::pos2(c.x + 3.0, c.y - 4.0), egui::pos2(c.x + 5.8, c.y - 4.0)],
+                [
+                    egui::pos2(c.x + 3.0, c.y - 4.0),
+                    egui::pos2(c.x + 5.8, c.y - 4.0),
+                ],
                 stroke,
             );
             ui.painter().line_segment(
-                [egui::pos2(c.x + 4.8, c.y - 1.6), egui::pos2(c.x + 5.8, c.y - 4.0)],
+                [
+                    egui::pos2(c.x + 4.8, c.y - 1.6),
+                    egui::pos2(c.x + 5.8, c.y - 4.0),
+                ],
                 stroke,
             );
         }
@@ -124,14 +134,8 @@ fn draw_up_down_stepper(
     let total_size = egui::vec2(12.0, 16.0);
     let (rect, _) = ui.allocate_exact_size(total_size, egui::Sense::hover());
 
-    let top_half = egui::Rect::from_min_max(
-        rect.min,
-        egui::pos2(rect.max.x, rect.center().y),
-    );
-    let bot_half = egui::Rect::from_min_max(
-        egui::pos2(rect.min.x, rect.center().y),
-        rect.max,
-    );
+    let top_half = egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.center().y));
+    let bot_half = egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.center().y), rect.max);
 
     let up_resp = ui.interact(top_half, ui.id().with("up"), egui::Sense::click());
     let down_resp = ui.interact(bot_half, ui.id().with("down"), egui::Sense::click());
