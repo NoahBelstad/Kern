@@ -1,6 +1,7 @@
+use crate::gizmo::{arrow_tip_mesh, MovementGizmo};
 use crate::scene_tree::{InstanceKind, NodeId, SceneTree};
 use glam::{Mat4, Quat, Vec3};
-use kern_renderer::{Cube, Light, Scene, TextureSource, Transform};
+use kern_renderer::{Camera, Cube, Light, Scene, TextureSource, Transform};
 use std::path::PathBuf;
 
 fn rgb_to_rgba8(rgb: Vec3) -> [u8; 4] {
@@ -48,6 +49,61 @@ pub fn sync_tree_to_renderer_scene(tree: &SceneTree, scene: &mut Scene) {
             intensity,
             shadows_enabled,
         });
+}
+
+pub fn sync_tree_and_gizmo_to_renderer_scene(
+    tree: &SceneTree,
+    camera: &Camera,
+    gizmo: &MovementGizmo,
+    scene: &mut Scene,
+) {
+    sync_tree_to_renderer_scene(tree, scene);
+
+    let Some(selected_id) = tree.selected else {
+        return;
+    };
+    let Some(node) = tree.get(selected_id) else {
+        return;
+    };
+
+    let origin = match node.kind {
+        InstanceKind::Part { position, .. } => Some(position),
+        InstanceKind::Light { position, .. } => Some(position),
+        InstanceKind::Folder => None,
+    };
+
+    let Some(pos) = origin else {
+        return;
+    };
+
+    let active = gizmo.active_axis();
+
+    for (axis, shaft_pos, rot, scale) in gizmo.axis_transforms(camera, pos) {
+        let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+        scene.add_mesh(
+            Cube::mesh(),
+            tex,
+            Transform {
+                position: shaft_pos,
+                rotation: rot,
+                scale,
+            },
+        );
+    }
+
+    let tip_mesh = arrow_tip_mesh();
+    for (axis, tip_pos, rot, scale) in gizmo.tip_transforms(camera, pos) {
+        let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+        scene.add_mesh(
+            tip_mesh.clone(),
+            tex,
+            Transform {
+                position: tip_pos,
+                rotation: rot,
+                scale,
+            },
+        );
+    }
 }
 
 fn sync_node(tree: &SceneTree, node_id: NodeId, parent_world: Mat4, scene: &mut Scene) {

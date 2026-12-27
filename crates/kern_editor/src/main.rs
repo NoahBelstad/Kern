@@ -1,8 +1,10 @@
 mod camera_controller;
+mod gizmo;
 mod scene_sync;
 mod scene_tree;
 
 use camera_controller::StudioCameraController;
+use gizmo::{MovementGizmo, Ray};
 use glam::{Quat, Vec3};
 use kern_renderer::{Camera, Renderer, Scene};
 use kern_ui::{
@@ -10,7 +12,7 @@ use kern_ui::{
     InspectorSelection, VIEWPORT_FORMAT,
 };
 use kern_window::{run_window, GraphicsContext, WindowConfig, WindowHost};
-use scene_sync::sync_tree_to_renderer_scene;
+use scene_sync::sync_tree_and_gizmo_to_renderer_scene;
 use scene_tree::{
     InstanceKind, NodeId, SceneTree, DEFAULT_LIGHT_COLOR, DEFAULT_LIGHT_INTENSITY,
     DEFAULT_LIGHT_POSITION, DEFAULT_PART_SIZE,
@@ -26,6 +28,7 @@ struct EditorApp {
     pub scene: Scene,
     pub scene_tree: SceneTree,
     pub camera_controller: StudioCameraController,
+    pub gizmo: MovementGizmo,
 }
 
 impl Default for EditorApp {
@@ -62,6 +65,7 @@ impl Default for EditorApp {
             scene,
             scene_tree,
             camera_controller,
+            gizmo: MovementGizmo::default(),
         }
     }
 }
@@ -77,10 +81,42 @@ impl EditorApp {
         self.camera_controller.update(
             &mut self.scene.camera,
             dt_secs,
-            viewport_hovered || viewport_dragging,
+            (viewport_hovered || viewport_dragging) && !self.gizmo.is_dragging(),
             egui_wants_keyboard,
         );
-        sync_tree_to_renderer_scene(&self.scene_tree, &mut self.scene);
+        let camera = self.scene.camera.clone();
+        sync_tree_and_gizmo_to_renderer_scene(
+            &self.scene_tree,
+            &camera,
+            &self.gizmo,
+            &mut self.scene,
+        );
+    }
+
+    pub fn selected_position(&self) -> Option<Vec3> {
+        let selected_id = self.scene_tree.selected?;
+        let node = self.scene_tree.get(selected_id)?;
+        match node.kind {
+            InstanceKind::Part { position, .. } | InstanceKind::Light { position, .. } => {
+                Some(position)
+            }
+            InstanceKind::Folder => None,
+        }
+    }
+
+    pub fn set_selected_position(&mut self, new_pos: Vec3) {
+        let Some(selected_id) = self.scene_tree.selected else {
+            return;
+        };
+        let Some(node) = self.scene_tree.get_mut(selected_id) else {
+            return;
+        };
+        match &mut node.kind {
+            InstanceKind::Part { position, .. } | InstanceKind::Light { position, .. } => {
+                *position = new_pos;
+            }
+            InstanceKind::Folder => {}
+        }
     }
 
     fn focus_selected(&mut self) {
@@ -353,6 +389,17 @@ impl EditorHost {
         let yf = y as f32;
         xf >= min_x && xf <= max_x && yf >= min_y && yf <= max_y
     }
+
+    fn current_ray(&self) -> Option<Ray> {
+        let cursor = self.cursor_logical?;
+        let vp_px = self.ui.as_ref()?.scene_viewport.size();
+        MovementGizmo::ray_from_viewport_cursor(
+            &self.app.scene.camera,
+            cursor,
+            self.viewport_rect_logical,
+            vp_px,
+        )
+    }
 }
 
 impl WindowHost for EditorHost {
@@ -380,14 +427,47 @@ impl WindowHost for EditorHost {
                 let lx = position.x / scale;
                 let ly = position.y / scale;
                 self.cursor_logical = Some((lx, ly));
-                self.app.camera_controller.on_cursor_moved(
-                    &mut self.app.scene.camera,
-                    lx,
-                    ly,
-                    active,
-                );
+
+                if let Some(ray) = self.current_ray() {
+                    if let Some(new_pos) = self.app.gizmo.update_drag(ray) {
+                        self.app.set_selected_position(new_pos);
+                    } else {
+                        self.app.gizmo.update_hover(
+                            Some(ray),
+                            &self.app.scene.camera,
+                            self.app.selected_position(),
+                        );
+                    }
+                } else {
+                    self.app.gizmo.update_hover(
+                        None,
+                        &self.app.scene.camera,
+                        self.app.selected_position(),
+                    );
+                }
+
+                if !self.app.gizmo.is_dragging() {
+                    self.app.camera_controller.on_cursor_moved(
+                        &mut self.app.scene.camera,
+                        lx,
+                        ly,
+                        active,
+                    );
+                }
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                let mut started_gizmo_drag = false;
+                if *button == MouseButton::Left && *state == ElementState::Pressed && hovered {
+                    if let (Some(ray), Some(pos)) = (self.current_ray(), self.app.selected_position())
+                    {
+                        started_gizmo_drag =
+                            self.app.gizmo.begin_drag(ray, &self.app.scene.camera, pos);
+                    }
+                }
+                if *button == MouseButton::Left && *state == ElementState::Released {
+                    self.app.gizmo.end_drag();
+                }
+
                 if *button == MouseButton::Right {
                     if *state == ElementState::Pressed && hovered {
                         gfx.window.set_cursor_visible(false);
@@ -395,14 +475,17 @@ impl WindowHost for EditorHost {
                         gfx.window.set_cursor_visible(true);
                     }
                 }
-                if *state == ElementState::Pressed && hovered {
+                if *state == ElementState::Pressed && hovered && !started_gizmo_drag {
                     self.viewport_dragging = true;
                 } else if *state == ElementState::Released {
                     self.viewport_dragging = false;
                 }
-                self.app
-                    .camera_controller
-                    .on_mouse_button(*button, *state, hovered);
+
+                if !started_gizmo_drag && !self.app.gizmo.is_dragging() {
+                    self.app
+                        .camera_controller
+                        .on_mouse_button(*button, *state, hovered);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 self.app.camera_controller.on_mouse_wheel(
@@ -426,6 +509,7 @@ impl WindowHost for EditorHost {
             WindowEvent::Focused(false) => {
                 gfx.window.set_cursor_visible(true);
                 self.viewport_dragging = false;
+                self.app.gizmo.clear();
                 self.app.camera_controller.clear_inputs_on_unfocus();
             }
             _ => {}
