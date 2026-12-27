@@ -1,15 +1,18 @@
 mod explorer;
 mod inspector;
+mod toolbar;
 mod viewport;
 
 pub use explorer::{ExplorerAction, ExplorerItem, ExplorerKind};
 pub use inspector::{InspectorEdit, InspectorKindData, InspectorSelection};
+pub use toolbar::{GizmoMode, SnapSettings, ToolbarAction, ToolbarCategory};
 pub use viewport::{ViewportTexture, VIEWPORT_FORMAT};
 
 use egui_wgpu::{Renderer as EguiRenderer, ScreenDescriptor};
 use egui_winit::State as EguiWinitState;
 use explorer::draw_explorer_panel;
 use inspector::draw_inspector_panel;
+use toolbar::draw_top_toolbar;
 use viewport::draw_viewport_panel;
 use winit::event::WindowEvent;
 use winit::window::Window;
@@ -19,6 +22,7 @@ pub struct UiFramePlan {
     pub scene_viewport_rect: [f32; 4],
     pub explorer_action: Option<ExplorerAction>,
     pub inspector_edit: Option<InspectorEdit>,
+    pub toolbar_action: Option<ToolbarAction>,
     full_output: egui::FullOutput,
     pixels_per_point: f32,
 }
@@ -28,6 +32,7 @@ pub struct EditorUi {
     state: EguiWinitState,
     renderer: EguiRenderer,
     pub scene_viewport: ViewportTexture,
+    pub active_category: ToolbarCategory,
 }
 
 impl EditorUi {
@@ -54,6 +59,7 @@ impl EditorUi {
             state,
             renderer,
             scene_viewport,
+            active_category: ToolbarCategory::Home,
         }
     }
 
@@ -70,6 +76,8 @@ impl EditorUi {
         window: &Window,
         explorer_items: &[ExplorerItem],
         selection: Option<&InspectorSelection>,
+        active_gizmo: GizmoMode,
+        snap: SnapSettings,
     ) -> UiFramePlan {
         let raw_input = self.state.take_egui_input(window);
         let pixels_per_point = window.scale_factor() as f32;
@@ -77,9 +85,13 @@ impl EditorUi {
         let mut scene_viewport_rect = [0.0_f32; 4];
         let mut explorer_action = None;
         let mut inspector_edit = None;
+        let mut toolbar_action = None;
 
         let scene_viewport = &self.scene_viewport;
+        let active_category = self.active_category;
+
         let full_output = self.ctx.run(raw_input, |ctx| {
+            draw_top_toolbar(ctx, active_category, active_gizmo, snap, &mut toolbar_action);
             draw_inspector_panel(ctx, selection, &mut inspector_edit);
             draw_explorer_panel(ctx, explorer_items, &mut explorer_action);
             draw_viewport_panel(
@@ -91,11 +103,16 @@ impl EditorUi {
             );
         });
 
+        if let Some(ToolbarAction::SelectCategory(cat)) = toolbar_action {
+            self.active_category = cat;
+        }
+
         UiFramePlan {
             scene_viewport_px,
             scene_viewport_rect,
             explorer_action,
             inspector_edit,
+            toolbar_action,
             full_output,
             pixels_per_point,
         }

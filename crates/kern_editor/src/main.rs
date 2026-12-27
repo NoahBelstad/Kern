@@ -8,8 +8,9 @@ use gizmo::{GizmoMode, ObjectGizmo, Ray, MIN_PART_SIZE};
 use glam::{Quat, Vec3};
 use kern_renderer::{Camera, Renderer, Scene};
 use kern_ui::{
-    EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, InspectorEdit, InspectorKindData,
-    InspectorSelection, VIEWPORT_FORMAT,
+    EditorUi, ExplorerAction, ExplorerItem, ExplorerKind, GizmoMode as UiGizmoMode,
+    InspectorEdit, InspectorKindData, InspectorSelection, SnapSettings, ToolbarAction,
+    VIEWPORT_FORMAT,
 };
 use kern_window::{run_window, GraphicsContext, WindowConfig, WindowHost};
 use scene_sync::sync_tree_and_gizmo_to_renderer_scene;
@@ -24,11 +25,66 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 const INITIAL_CAMERA_EYE: Vec3 = Vec3::new(14.0, 7.0, 0.0);
 const INITIAL_CAMERA_TARGET: Vec3 = Vec3::new(0.0, 0.5, 0.0);
 
+fn gizmo_to_ui(mode: GizmoMode) -> UiGizmoMode {
+    match mode {
+        GizmoMode::Select => UiGizmoMode::Select,
+        GizmoMode::Move => UiGizmoMode::Move,
+        GizmoMode::Scale => UiGizmoMode::Size,
+        GizmoMode::Rotate => UiGizmoMode::Rotate,
+    }
+}
+
+fn ui_to_gizmo(mode: UiGizmoMode) -> GizmoMode {
+    match mode {
+        UiGizmoMode::Select => GizmoMode::Select,
+        UiGizmoMode::Move => GizmoMode::Move,
+        UiGizmoMode::Size => GizmoMode::Scale,
+        UiGizmoMode::Rotate => GizmoMode::Rotate,
+    }
+}
+
+fn snap_changed_scalar(old_val: f32, new_val: f32, step: f32) -> f32 {
+    if step <= 0.0 || !step.is_finite() {
+        return new_val;
+    }
+    if (new_val - old_val).abs() <= 1e-5 {
+        return old_val;
+    }
+    (new_val / step).round() * step
+}
+
+fn snap_changed_vec3(old_v: Vec3, new_v: Vec3, step: f32) -> Vec3 {
+    Vec3::new(
+        snap_changed_scalar(old_v.x, new_v.x, step),
+        snap_changed_scalar(old_v.y, new_v.y, step),
+        snap_changed_scalar(old_v.z, new_v.z, step),
+    )
+}
+
+fn snap_changed_quat_euler(old_q: Quat, new_q: Quat, step_deg: f32) -> Quat {
+    if step_deg <= 0.0 || !step_deg.is_finite() {
+        return new_q.normalize();
+    }
+    let (ox, oy, oz) = old_q.normalize().to_euler(glam::EulerRot::XYZ);
+    let (nx, ny, nz) = new_q.normalize().to_euler(glam::EulerRot::XYZ);
+
+    let ox_deg = ox.to_degrees();
+    let oy_deg = oy.to_degrees();
+    let oz_deg = oz.to_degrees();
+
+    let sx = snap_changed_scalar(ox_deg, nx.to_degrees(), step_deg).to_radians();
+    let sy = snap_changed_scalar(oy_deg, ny.to_degrees(), step_deg).to_radians();
+    let sz = snap_changed_scalar(oz_deg, nz.to_degrees(), step_deg).to_radians();
+
+    Quat::from_euler(glam::EulerRot::XYZ, sx, sy, sz).normalize()
+}
+
 struct EditorApp {
     pub scene: Scene,
     pub scene_tree: SceneTree,
     pub camera_controller: StudioCameraController,
     pub gizmo: ObjectGizmo,
+    pub snap: SnapSettings,
 }
 
 impl Default for EditorApp {
@@ -66,6 +122,7 @@ impl Default for EditorApp {
             scene_tree,
             camera_controller,
             gizmo: ObjectGizmo::default(),
+            snap: SnapSettings::default(),
         }
     }
 }
@@ -118,7 +175,7 @@ impl EditorApp {
         }
     }
 
-    pub fn set_selected_position(&mut self, new_pos: Vec3) {
+    pub fn set_selected_position(&mut self, new_pos: Vec3, shift_held: bool) {
         let Some(selected_id) = self.scene_tree.selected else {
             return;
         };
@@ -127,13 +184,17 @@ impl EditorApp {
         };
         match &mut node.kind {
             InstanceKind::Part { position, .. } | InstanceKind::Light { position, .. } => {
-                *position = new_pos;
+                *position = if !shift_held && self.snap.move_enabled {
+                    snap_changed_vec3(*position, new_pos, self.snap.move_step)
+                } else {
+                    new_pos
+                };
             }
             InstanceKind::Folder => {}
         }
     }
 
-    pub fn set_selected_part_size(&mut self, new_size: Vec3) {
+    pub fn set_selected_part_size(&mut self, new_size: Vec3, shift_held: bool) {
         let Some(selected_id) = self.scene_tree.selected else {
             return;
         };
@@ -141,15 +202,20 @@ impl EditorApp {
             return;
         };
         if let InstanceKind::Part { size, .. } = &mut node.kind {
+            let candidate = if !shift_held && self.snap.scale_enabled {
+                snap_changed_vec3(*size, new_size, self.snap.scale_step)
+            } else {
+                new_size
+            };
             *size = Vec3::new(
-                new_size.x.max(MIN_PART_SIZE),
-                new_size.y.max(MIN_PART_SIZE),
-                new_size.z.max(MIN_PART_SIZE),
+                candidate.x.max(MIN_PART_SIZE),
+                candidate.y.max(MIN_PART_SIZE),
+                candidate.z.max(MIN_PART_SIZE),
             );
         }
     }
 
-    pub fn set_selected_part_rotation(&mut self, new_rotation: Quat) {
+    pub fn set_selected_part_rotation(&mut self, new_rotation: Quat, shift_held: bool) {
         let Some(selected_id) = self.scene_tree.selected else {
             return;
         };
@@ -157,7 +223,11 @@ impl EditorApp {
             return;
         };
         if let InstanceKind::Part { rotation, .. } = &mut node.kind {
-            *rotation = new_rotation.normalize();
+            *rotation = if !shift_held && self.snap.rotate_enabled {
+                snap_changed_quat_euler(*rotation, new_rotation, self.snap.rotate_deg)
+            } else {
+                new_rotation.normalize()
+            };
         }
     }
 
@@ -397,6 +467,18 @@ impl EditorApp {
             }
         }
     }
+
+    fn apply_toolbar_action(&mut self, action: ToolbarAction) {
+        match action {
+            ToolbarAction::SetGizmoMode(mode) => {
+                self.gizmo.set_mode(ui_to_gizmo(mode));
+            }
+            ToolbarAction::SetSnapSettings(snap) => {
+                self.snap = snap;
+            }
+            ToolbarAction::SelectCategory(_) => {}
+        }
+    }
 }
 
 struct EditorHost {
@@ -408,6 +490,7 @@ struct EditorHost {
     viewport_rect_logical: [f32; 4],
     viewport_dragging: bool,
     egui_wants_keyboard: bool,
+    shift_held: bool,
 }
 
 impl Default for EditorHost {
@@ -421,6 +504,7 @@ impl Default for EditorHost {
             viewport_rect_logical: [0.0; 4],
             viewport_dragging: false,
             egui_wants_keyboard: false,
+            shift_held: false,
         }
     }
 }
@@ -468,23 +552,27 @@ impl WindowHost for EditorHost {
         let active = hovered || self.viewport_dragging;
 
         match event {
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.shift_held = modifiers.state().shift_key();
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 let scale = gfx.window.scale_factor();
                 let lx = position.x / scale;
                 let ly = position.y / scale;
                 self.cursor_logical = Some((lx, ly));
 
+                let shift = self.shift_held;
                 let ray = self.current_ray();
                 if let Some(r) = ray {
                     if let Some(new_pos) = self.app.gizmo.update_move_drag(r) {
-                        self.app.set_selected_position(new_pos);
+                        self.app.set_selected_position(new_pos, shift);
                     } else if let Some(new_rot) = self.app.gizmo.update_rotate_drag(r) {
-                        self.app.set_selected_part_rotation(new_rot);
+                        self.app.set_selected_part_rotation(new_rot, shift);
                     } else if let Some(origin) =
                         self.app.selected_part_transform().map(|(pos, _, _)| pos)
                     {
                         if let Some(new_size) = self.app.gizmo.update_scale_drag(r, origin) {
-                            self.app.set_selected_part_size(new_size);
+                            self.app.set_selected_part_size(new_size, shift);
                         } else {
                             self.app.gizmo.update_hover(
                                 Some(r),
@@ -589,6 +677,13 @@ impl WindowHost for EditorHost {
                 );
             }
             WindowEvent::KeyboardInput { event: key_ev, .. } => {
+                if matches!(
+                    key_ev.physical_key,
+                    PhysicalKey::Code(KeyCode::ShiftLeft) | PhysicalKey::Code(KeyCode::ShiftRight)
+                ) {
+                    self.shift_held = key_ev.state == ElementState::Pressed;
+                }
+
                 self.app.camera_controller.on_key_event(key_ev);
                 if key_ev.state == ElementState::Pressed
                     && !key_ev.repeat
@@ -617,6 +712,7 @@ impl WindowHost for EditorHost {
             WindowEvent::Focused(false) => {
                 gfx.window.set_cursor_visible(true);
                 self.viewport_dragging = false;
+                self.shift_held = false;
                 self.app.gizmo.clear();
                 self.app.camera_controller.clear_inputs_on_unfocus();
             }
@@ -644,7 +740,13 @@ impl WindowHost for EditorHost {
 
         let explorer_items = self.app.build_explorer_items();
         let selection = self.app.build_inspector_selection();
-        let mut plan = ui.build_frame(&gfx.window, &explorer_items, selection.as_ref());
+        let mut plan = ui.build_frame(
+            &gfx.window,
+            &explorer_items,
+            selection.as_ref(),
+            gizmo_to_ui(self.app.gizmo.mode),
+            self.app.snap,
+        );
         self.viewport_rect_logical = plan.scene_viewport_rect;
         self.egui_wants_keyboard = ui.wants_keyboard_input();
 
@@ -653,6 +755,9 @@ impl WindowHost for EditorHost {
         }
         if let Some(edit) = plan.inspector_edit.take() {
             self.app.apply_inspector_edit(edit);
+        }
+        if let Some(action) = plan.toolbar_action.take() {
+            self.app.apply_toolbar_action(action);
         }
 
         ui.prepare_viewports(&gfx.device, &plan);
@@ -767,5 +872,29 @@ mod tests {
 
         host.cursor_logical = Some((99.9, 50.0));
         assert!(!host.is_cursor_in_viewport());
+    }
+
+    #[test]
+    fn snapping_only_snaps_changed_axis() {
+        let mut app = EditorApp::default();
+        app.snap.move_enabled = true;
+        app.snap.move_step = 1.0;
+
+        let ws_id = app.scene_tree.workspace_id;
+        let part_id = app
+            .scene_tree
+            .add_part(
+                Some(ws_id),
+                "SnapPart",
+                Vec3::ONE,
+                Vec3::new(0.25, 1.0, 1.0),
+                Quat::IDENTITY,
+            )
+            .unwrap();
+        app.scene_tree.selected = Some(part_id);
+
+        // Move vertical (Y) axis; X stays at 0.25
+        app.set_selected_position(Vec3::new(0.25, 1.8, 1.0), false);
+        assert_eq!(app.selected_position(), Some(Vec3::new(0.25, 2.0, 1.0)));
     }
 }
