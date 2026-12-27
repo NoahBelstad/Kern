@@ -1021,7 +1021,7 @@ mod tests {
         app.set_selected_position(Vec3::new(0.25, 1.8, 1.0), false);
         assert_eq!(app.selected_position(), Some(Vec3::new(0.25, 2.0, 1.0)));
     }
-    
+
     #[test]
     fn click_to_select_picks_closest_part_and_clears_on_miss_in_select_mode() {
         let mut app = EditorApp::default();
