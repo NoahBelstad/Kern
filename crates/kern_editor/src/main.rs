@@ -4,7 +4,7 @@ mod scene_sync;
 mod scene_tree;
 
 use camera_controller::StudioCameraController;
-use gizmo::{MovementGizmo, Ray};
+use gizmo::{GizmoMode, ObjectGizmo, Ray, MIN_PART_SIZE};
 use glam::{Quat, Vec3};
 use kern_renderer::{Camera, Renderer, Scene};
 use kern_ui::{
@@ -28,7 +28,7 @@ struct EditorApp {
     pub scene: Scene,
     pub scene_tree: SceneTree,
     pub camera_controller: StudioCameraController,
-    pub gizmo: MovementGizmo,
+    pub gizmo: ObjectGizmo,
 }
 
 impl Default for EditorApp {
@@ -65,7 +65,7 @@ impl Default for EditorApp {
             scene,
             scene_tree,
             camera_controller,
-            gizmo: MovementGizmo::default(),
+            gizmo: ObjectGizmo::default(),
         }
     }
 }
@@ -104,6 +104,20 @@ impl EditorApp {
         }
     }
 
+    pub fn selected_part_transform(&self) -> Option<(Vec3, Vec3, Quat)> {
+        let selected_id = self.scene_tree.selected?;
+        let node = self.scene_tree.get(selected_id)?;
+        match node.kind {
+            InstanceKind::Part {
+                position,
+                size,
+                rotation,
+                ..
+            } => Some((position, size, rotation)),
+            InstanceKind::Light { .. } | InstanceKind::Folder => None,
+        }
+    }
+
     pub fn set_selected_position(&mut self, new_pos: Vec3) {
         let Some(selected_id) = self.scene_tree.selected else {
             return;
@@ -116,6 +130,34 @@ impl EditorApp {
                 *position = new_pos;
             }
             InstanceKind::Folder => {}
+        }
+    }
+
+    pub fn set_selected_part_size(&mut self, new_size: Vec3) {
+        let Some(selected_id) = self.scene_tree.selected else {
+            return;
+        };
+        let Some(node) = self.scene_tree.get_mut(selected_id) else {
+            return;
+        };
+        if let InstanceKind::Part { size, .. } = &mut node.kind {
+            *size = Vec3::new(
+                new_size.x.max(MIN_PART_SIZE),
+                new_size.y.max(MIN_PART_SIZE),
+                new_size.z.max(MIN_PART_SIZE),
+            );
+        }
+    }
+
+    pub fn set_selected_part_rotation(&mut self, new_rotation: Quat) {
+        let Some(selected_id) = self.scene_tree.selected else {
+            return;
+        };
+        let Some(node) = self.scene_tree.get_mut(selected_id) else {
+            return;
+        };
+        if let InstanceKind::Part { rotation, .. } = &mut node.kind {
+            *rotation = new_rotation.normalize();
         }
     }
 
@@ -292,7 +334,11 @@ impl EditorApp {
                         ..
                     } = &mut node.kind
                     {
-                        *s = Vec3::new(size[0].max(0.01), size[1].max(0.01), size[2].max(0.01));
+                        *s = Vec3::new(
+                            size[0].max(MIN_PART_SIZE),
+                            size[1].max(MIN_PART_SIZE),
+                            size[2].max(MIN_PART_SIZE),
+                        );
                         *p = Vec3::from_array(position);
                         *r = Quat::from_euler(
                             glam::EulerRot::XYZ,
@@ -393,7 +439,7 @@ impl EditorHost {
     fn current_ray(&self) -> Option<Ray> {
         let cursor = self.cursor_logical?;
         let vp_px = self.ui.as_ref()?.scene_viewport.size();
-        MovementGizmo::ray_from_viewport_cursor(
+        ObjectGizmo::ray_from_viewport_cursor(
             &self.app.scene.camera,
             cursor,
             self.viewport_rect_logical,
@@ -428,14 +474,33 @@ impl WindowHost for EditorHost {
                 let ly = position.y / scale;
                 self.cursor_logical = Some((lx, ly));
 
-                if let Some(ray) = self.current_ray() {
-                    if let Some(new_pos) = self.app.gizmo.update_drag(ray) {
+                let ray = self.current_ray();
+                if let Some(r) = ray {
+                    if let Some(new_pos) = self.app.gizmo.update_move_drag(r) {
                         self.app.set_selected_position(new_pos);
+                    } else if let Some(new_rot) = self.app.gizmo.update_rotate_drag(r) {
+                        self.app.set_selected_part_rotation(new_rot);
+                    } else if let Some(origin) = self
+                        .app
+                        .selected_part_transform()
+                        .map(|(pos, _, _)| pos)
+                    {
+                        if let Some(new_size) = self.app.gizmo.update_scale_drag(r, origin) {
+                            self.app.set_selected_part_size(new_size);
+                        } else {
+                            self.app.gizmo.update_hover(
+                                Some(r),
+                                &self.app.scene.camera,
+                                self.app.selected_position(),
+                                true,
+                            );
+                        }
                     } else {
                         self.app.gizmo.update_hover(
-                            Some(ray),
+                            Some(r),
                             &self.app.scene.camera,
                             self.app.selected_position(),
+                            false,
                         );
                     }
                 } else {
@@ -443,6 +508,7 @@ impl WindowHost for EditorHost {
                         None,
                         &self.app.scene.camera,
                         self.app.selected_position(),
+                        self.app.selected_part_transform().is_some(),
                     );
                 }
 
@@ -458,10 +524,39 @@ impl WindowHost for EditorHost {
             WindowEvent::MouseInput { state, button, .. } => {
                 let mut started_gizmo_drag = false;
                 if *button == MouseButton::Left && *state == ElementState::Pressed && hovered {
-                    if let (Some(ray), Some(pos)) = (self.current_ray(), self.app.selected_position())
-                    {
-                        started_gizmo_drag =
-                            self.app.gizmo.begin_drag(ray, &self.app.scene.camera, pos);
+                    if let Some(ray) = self.current_ray() {
+                        match self.app.gizmo.mode {
+                            GizmoMode::Select => {}
+                            GizmoMode::Move => {
+                                if let Some(pos) = self.app.selected_position() {
+                                    started_gizmo_drag = self.app.gizmo.begin_move_drag(
+                                        ray,
+                                        &self.app.scene.camera,
+                                        pos,
+                                    );
+                                }
+                            }
+                            GizmoMode::Scale => {
+                                if let Some((pos, size, _)) = self.app.selected_part_transform() {
+                                    started_gizmo_drag = self.app.gizmo.begin_scale_drag(
+                                        ray,
+                                        &self.app.scene.camera,
+                                        pos,
+                                        size,
+                                    );
+                                }
+                            }
+                            GizmoMode::Rotate => {
+                                if let Some((pos, _, rot)) = self.app.selected_part_transform() {
+                                    started_gizmo_drag = self.app.gizmo.begin_rotate_drag(
+                                        ray,
+                                        &self.app.scene.camera,
+                                        pos,
+                                        rot,
+                                    );
+                                }
+                            }
+                        }
                     }
                 }
                 if *button == MouseButton::Left && *state == ElementState::Released {
@@ -500,10 +595,25 @@ impl WindowHost for EditorHost {
                 if key_ev.state == ElementState::Pressed
                     && !key_ev.repeat
                     && !self.egui_wants_keyboard
-                    && hovered
-                    && matches!(key_ev.physical_key, PhysicalKey::Code(KeyCode::KeyF))
                 {
-                    self.app.focus_selected();
+                    match key_ev.physical_key {
+                        PhysicalKey::Code(KeyCode::Digit1) => {
+                            self.app.gizmo.set_mode(GizmoMode::Select);
+                        }
+                        PhysicalKey::Code(KeyCode::Digit2) => {
+                            self.app.gizmo.set_mode(GizmoMode::Move);
+                        }
+                        PhysicalKey::Code(KeyCode::Digit3) => {
+                            self.app.gizmo.set_mode(GizmoMode::Scale);
+                        }
+                        PhysicalKey::Code(KeyCode::Digit4) => {
+                            self.app.gizmo.set_mode(GizmoMode::Rotate);
+                        }
+                        PhysicalKey::Code(KeyCode::KeyF) if hovered => {
+                            self.app.focus_selected();
+                        }
+                        _ => {}
+                    }
                 }
             }
             WindowEvent::Focused(false) => {

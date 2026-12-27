@@ -1,4 +1,4 @@
-use crate::gizmo::{arrow_tip_mesh, MovementGizmo};
+use crate::gizmo::{arrow_tip_mesh, torus_mesh, GizmoMode, ObjectGizmo};
 use crate::scene_tree::{InstanceKind, NodeId, SceneTree};
 use glam::{Mat4, Quat, Vec3};
 use kern_renderer::{Camera, Cube, Light, Scene, TextureSource, Transform};
@@ -54,23 +54,30 @@ pub fn sync_tree_to_renderer_scene(tree: &SceneTree, scene: &mut Scene) {
 pub fn sync_tree_and_gizmo_to_renderer_scene(
     tree: &SceneTree,
     camera: &Camera,
-    gizmo: &MovementGizmo,
+    gizmo: &ObjectGizmo,
     scene: &mut Scene,
 ) {
     sync_tree_to_renderer_scene(tree, scene);
     scene.overlay_objects.clear();
 
-    let Some(selected_id) = tree.selected else {
-        return;
-    };
-    let Some(node) = tree.get(selected_id) else {
-        return;
-    };
-
-    let origin = match node.kind {
-        InstanceKind::Part { position, .. } => Some(position),
-        InstanceKind::Light { position, .. } => Some(position),
-        InstanceKind::Folder => None,
+    let origin = match gizmo.mode {
+        GizmoMode::Select => None,
+        GizmoMode::Move => tree.selected.and_then(|id| tree.get(id)).and_then(|node| {
+            match node.kind {
+                InstanceKind::Part { position, .. } | InstanceKind::Light { position, .. } => {
+                    Some(position)
+                }
+                InstanceKind::Folder => None,
+            }
+        }),
+        GizmoMode::Scale | GizmoMode::Rotate => {
+            tree.selected.and_then(|id| tree.get(id)).and_then(|node| {
+                match node.kind {
+                    InstanceKind::Part { position, .. } => Some(position),
+                    InstanceKind::Light { .. } | InstanceKind::Folder => None,
+                }
+            })
+        }
     };
 
     let Some(pos) = origin else {
@@ -79,31 +86,76 @@ pub fn sync_tree_and_gizmo_to_renderer_scene(
 
     let active = gizmo.active_axis();
 
-    for (axis, shaft_pos, rot, scale) in gizmo.axis_transforms(camera, pos) {
-        let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
-        scene.add_overlay_mesh(
-            Cube::mesh(),
-            tex,
-            Transform {
-                position: shaft_pos,
-                rotation: rot,
-                scale,
-            },
-        );
-    }
-
-    let tip_mesh = arrow_tip_mesh();
-    for (axis, tip_pos, rot, scale) in gizmo.tip_transforms(camera, pos) {
-        let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
-        scene.add_overlay_mesh(
-            tip_mesh.clone(),
-            tex,
-            Transform {
-                position: tip_pos,
-                rotation: rot,
-                scale,
-            },
-        );
+    match gizmo.mode {
+        GizmoMode::Select => {}
+        GizmoMode::Move => {
+            for (axis, shaft_pos, rot, scale) in gizmo.axis_transforms(camera, pos) {
+                let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+                scene.add_overlay_mesh(
+                    Cube::mesh(),
+                    tex,
+                    Transform {
+                        position: shaft_pos,
+                        rotation: rot,
+                        scale,
+                    },
+                );
+            }
+            let tip_mesh = arrow_tip_mesh();
+            for (axis, tip_pos, rot, scale) in gizmo.move_tip_transforms(camera, pos) {
+                let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+                scene.add_overlay_mesh(
+                    tip_mesh.clone(),
+                    tex,
+                    Transform {
+                        position: tip_pos,
+                        rotation: rot,
+                        scale,
+                    },
+                );
+            }
+        }
+        GizmoMode::Scale => {
+            for (axis, shaft_pos, rot, scale) in gizmo.axis_transforms(camera, pos) {
+                let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+                scene.add_overlay_mesh(
+                    Cube::mesh(),
+                    tex,
+                    Transform {
+                        position: shaft_pos,
+                        rotation: rot,
+                        scale,
+                    },
+                );
+            }
+            for (axis, box_pos, rot, scale) in gizmo.scale_box_transforms(camera, pos) {
+                let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+                scene.add_overlay_mesh(
+                    Cube::mesh(),
+                    tex,
+                    Transform {
+                        position: box_pos,
+                        rotation: rot,
+                        scale,
+                    },
+                );
+            }
+        }
+        GizmoMode::Rotate => {
+            let ring_mesh = torus_mesh(0.045);
+            for (axis, ring_pos, rot, scale) in gizmo.rotate_ring_transforms(camera, pos) {
+                let tex = TextureSource::solid_rgba(axis.color(active == Some(axis)));
+                scene.add_overlay_mesh(
+                    ring_mesh.clone(),
+                    tex,
+                    Transform {
+                        position: ring_pos,
+                        rotation: rot,
+                        scale,
+                    },
+                );
+            }
+        }
     }
 }
 
