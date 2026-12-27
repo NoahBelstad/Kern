@@ -60,25 +60,26 @@ pub fn sync_tree_and_gizmo_to_renderer_scene(
     sync_tree_to_renderer_scene(tree, scene);
     scene.overlay_objects.clear();
 
-    let origin = match gizmo.mode {
-        GizmoMode::Select => None,
-        GizmoMode::Move => tree.selected.and_then(|id| tree.get(id)).and_then(|node| {
-            match node.kind {
-                InstanceKind::Part { position, .. } | InstanceKind::Light { position, .. } => {
-                    Some(position)
-                }
-                InstanceKind::Folder => None,
+    let origin =
+        match gizmo.mode {
+            GizmoMode::Select => None,
+            GizmoMode::Move => {
+                tree.selected
+                    .and_then(|id| tree.get(id))
+                    .and_then(|node| match node.kind {
+                        InstanceKind::Part { position, .. }
+                        | InstanceKind::Light { position, .. } => Some(position),
+                        InstanceKind::Folder => None,
+                    })
             }
-        }),
-        GizmoMode::Scale | GizmoMode::Rotate => {
-            tree.selected.and_then(|id| tree.get(id)).and_then(|node| {
-                match node.kind {
+            GizmoMode::Scale | GizmoMode::Rotate => tree
+                .selected
+                .and_then(|id| tree.get(id))
+                .and_then(|node| match node.kind {
                     InstanceKind::Part { position, .. } => Some(position),
                     InstanceKind::Light { .. } | InstanceKind::Folder => None,
-                }
-            })
-        }
-    };
+                }),
+        };
 
     let Some(pos) = origin else {
         return;

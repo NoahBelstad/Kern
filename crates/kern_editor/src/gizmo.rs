@@ -74,31 +74,27 @@ pub fn arrow_tip_mesh() -> Mesh {
     let mut vertices = Vec::new();
     let mut indices: Vec<u16> = Vec::new();
 
-    let mut push_tri = |p0: Vec3,
-                        p1: Vec3,
-                        p2: Vec3,
-                        tc0: [f32; 2],
-                        tc1: [f32; 2],
-                        tc2: [f32; 2]| {
-        let normal = (p1 - p0).cross(p2 - p0).normalize_or_zero();
-        let base_idx = vertices.len() as u16;
-        vertices.push(Vertex {
-            position: p0.to_array(),
-            normal: normal.to_array(),
-            tex_coords: tc0,
-        });
-        vertices.push(Vertex {
-            position: p1.to_array(),
-            normal: normal.to_array(),
-            tex_coords: tc1,
-        });
-        vertices.push(Vertex {
-            position: p2.to_array(),
-            normal: normal.to_array(),
-            tex_coords: tc2,
-        });
-        indices.extend_from_slice(&[base_idx, base_idx + 1, base_idx + 2]);
-    };
+    let mut push_tri =
+        |p0: Vec3, p1: Vec3, p2: Vec3, tc0: [f32; 2], tc1: [f32; 2], tc2: [f32; 2]| {
+            let normal = (p1 - p0).cross(p2 - p0).normalize_or_zero();
+            let base_idx = vertices.len() as u16;
+            vertices.push(Vertex {
+                position: p0.to_array(),
+                normal: normal.to_array(),
+                tex_coords: tc0,
+            });
+            vertices.push(Vertex {
+                position: p1.to_array(),
+                normal: normal.to_array(),
+                tex_coords: tc1,
+            });
+            vertices.push(Vertex {
+                position: p2.to_array(),
+                normal: normal.to_array(),
+                tex_coords: tc2,
+            });
+            indices.extend_from_slice(&[base_idx, base_idx + 1, base_idx + 2]);
+        };
 
     push_tri(b0, apex, b1, [0.0, 0.0], [0.5, 1.0], [1.0, 0.0]);
     push_tri(b1, apex, b2, [0.0, 0.0], [0.5, 1.0], [1.0, 0.0]);
@@ -509,7 +505,11 @@ impl ObjectGizmo {
         self.drag = None;
     }
 
-    pub fn axis_transforms(&self, camera: &Camera, origin: Vec3) -> [(GizmoAxis, Vec3, Quat, Vec3); 3] {
+    pub fn axis_transforms(
+        &self,
+        camera: &Camera,
+        origin: Vec3,
+    ) -> [(GizmoAxis, Vec3, Quat, Vec3); 3] {
         let scale = Self::handle_scale(camera, origin);
         let shaft_len = scale * 1.0;
         let shaft_thickness = (scale * 0.045).max(0.02);
@@ -770,7 +770,7 @@ mod tests {
             dir: -Vec3::Z,
         };
         let pos = gizmo.update_move_drag(move_ray).unwrap();
-        
+
         assert!((pos.x - 1.5).abs() < 1e-4);
         assert_eq!(pos.y, 0.0);
         assert_eq!(pos.z, 0.0);

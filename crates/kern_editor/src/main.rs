@@ -480,10 +480,8 @@ impl WindowHost for EditorHost {
                         self.app.set_selected_position(new_pos);
                     } else if let Some(new_rot) = self.app.gizmo.update_rotate_drag(r) {
                         self.app.set_selected_part_rotation(new_rot);
-                    } else if let Some(origin) = self
-                        .app
-                        .selected_part_transform()
-                        .map(|(pos, _, _)| pos)
+                    } else if let Some(origin) =
+                        self.app.selected_part_transform().map(|(pos, _, _)| pos)
                     {
                         if let Some(new_size) = self.app.gizmo.update_scale_drag(r, origin) {
                             self.app.set_selected_part_size(new_size);
