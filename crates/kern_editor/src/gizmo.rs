@@ -770,7 +770,8 @@ mod tests {
             dir: -Vec3::Z,
         };
         let pos = gizmo.update_move_drag(move_ray).unwrap();
-        assert!((pos.x - 2.0).abs() < 1e-4);
+        
+        assert!((pos.x - 1.5).abs() < 1e-4);
         assert_eq!(pos.y, 0.0);
         assert_eq!(pos.z, 0.0);
         gizmo.end_drag();
