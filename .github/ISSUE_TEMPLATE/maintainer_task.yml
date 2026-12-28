@@ -1,0 +1,36 @@
+name: Maintainer Task
+description: Internal tasks, chores, and team tracking
+title: "[Task]: "
+labels: ["task"]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What needs to be done?
+      placeholder: Briefly describe the task and why it's needed...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options:
+        - Refactor / Code cleanup
+        - Chore / Dependencies
+        - CI/CD & Config
+        - Docs
+        - Testing
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Checklist / Notes (optional)
+      placeholder: |
+        - [ ] Step 1
+        - [ ] Step 2
+    validations:
+      required: false
